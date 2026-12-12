@@ -90,12 +90,17 @@ export function electricPower(m) {
   return { P, est: true, unb };
 }
 
-/** Temperature differences that need no refrigerant state: heating, brine, outdoor air and indoor air ΔT.
+/** Temperature differences that need no refrigerant state: heating, brine and indoor air ΔT.
  *  Used by the cycle and on their own when the cycle cannot be placed. */
 export function directFeatures(m) {
   const r = reader(m), f = {}, u = {};
-  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dta", "ulko", "ulkoout"], ["dti", "puhallus", "huone"]]) {
-    if (r.has(a) && r.has(b)) { f[k] = r.v(a) - r.v(b); u[k] = hyp(r.u(a), r.u(b)); }
+  // An inverter unit's output follows the compressor speed while the water, brine and air flows stay, so the
+  // ΔTs are scaled to the design speed (60 Hz): a small ΔT at low speed is modulation, not a fault, and a
+  // normal-looking ΔT at high speed is too little output. hz is kept for the explanation.
+  const hz = r.has("taaj") ? Math.min(120, Math.max(20, r.v("taaj"))) : NaN, scale = fin(hz) ? 60 / hz : 1;
+  if (fin(hz)) f.hz = hz;
+  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dti", "puhallus", "huone"]]) {
+    if (r.has(a) && r.has(b)) { f[k] = (r.v(a) - r.v(b)) * scale; u[k] = hyp(r.u(a), r.u(b)) * scale; }
   }
   const e = electricPower(m);
   if (fin(e.unb)) { f.iUnb = e.unb * 100; u.iUnb = 3; } // per cent
@@ -164,7 +169,7 @@ export function analyseCycle(th, m, ctx) {
   const el = electricPower(m);
   put("pEl", el.P, 0, el.est);
   if (fin(f.dtw) && r.has("virtaus")) {
-    const q = (r.v("virtaus") / 60) * CP_WATER * f.dtw;
+    const q = (r.v("virtaus") / 60) * CP_WATER * (r.v("meno") - r.v("paluu")); // measured ΔT, not the speed-scaled one
     put("q", q, 0, false);
     if (el.P > 0) {
       put("cop", q / el.P, 0, el.est);
@@ -176,7 +181,7 @@ export function analyseCycle(th, m, ctx) {
   // heat taken from the brine, and the energy balance condenser ≈ evaporator + electric power × 0.9
   // (research notes 4.2: compressor losses 5–10 %)
   if (fin(f.dtb) && r.has("lvirtaus")) {
-    const qe = (r.v("lvirtaus") / 60) * RHO_BRINE * CP_BRINE * f.dtb;
+    const qe = (r.v("lvirtaus") / 60) * RHO_BRINE * CP_BRINE * (r.v("lin") - r.v("lout"));
     put("qEvap", qe, 0, false);
     if (fin(f.q) && el.P > 0) put("ebal", (f.q - qe - 0.9 * el.P) / f.q, 0, el.est);
   }

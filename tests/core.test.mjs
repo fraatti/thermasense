@@ -126,11 +126,9 @@ test("fault model: no observation gives no diagnosis, and a contradiction is rep
   assert.ok(!flood || flood.against.length > 0, JSON.stringify(flood));
 });
 
-test("fault model: air side flow faults show in the air ΔT (indoor fan, outdoor fan)", () => {
-  const i = analyse(TH.R32, { huone: S(21), puhallus: S(62), ulko: S(0), ulkoout: S(-4), td: S(95) }, { type: "ILP" });
+test("fault model: an indoor air flow fault shows in the indoor air ΔT", () => {
+  const i = analyse(TH.R32, { huone: S(21), puhallus: S(62), ulko: S(0), td: S(95) }, { type: "ILP" });
   assert.equal(i.causes[0]?.id, "heat_flow", JSON.stringify(i.causes.map((c) => [c.id, c.p.toFixed(2)])));
-  const v = analyse(TH.R410A, { meno: S(35), paluu: S(29), ulko: S(2), ulkoout: S(-12), td: S(85) }, { type: "VILP" });
-  assert.equal(v.causes[0]?.id, "brine_flow", JSON.stringify(v.causes.map((c) => [c.id, c.p.toFixed(2)])));
 });
 
 test("symptom search: questions for other pump types are passed by", async () => {
@@ -195,4 +193,11 @@ test("electric power from clamp meter currents; phase current unbalance points t
   assert.equal(bad.causes[0]?.id, "soft_starter");
   const ok = analyse(TH.R407C, { ...base, virta1: S(3.0), virta2: S(3.1), virta3: S(3.05) }, { type: "MLP" });
   assert.ok(!ok.causes.some((c) => c.id === "soft_starter"));
+});
+
+test("compressor frequency: ΔTs are judged at the design speed (modulation is not a fault)", () => {
+  const m = (hz) => ({ meno: S(35), paluu: S(32.5), ulko: S(2), td: S(70), taaj: S(hz) });
+  const at = (hz) => analyse(TH.R410A, m(hz), { type: "VILP" });
+  assert.ok(at(30).fired.every((x) => x.id !== "dtw_low"), "30 Hz: 2.5 K is normal modulation");
+  assert.ok(at(90).fired.some((x) => x.id === "dtw_low"), "90 Hz: 2.5 K is too little output");
 });

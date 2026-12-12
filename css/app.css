@@ -238,3 +238,10 @@ h3{font-size:14px;margin:10px 0 4px}
 #derived .row .num{text-align:end}
 @container (max-width:250px){.row{grid-template-columns:minmax(0,1fr) 92px 22px}}
 #derived small.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* one-line notes so a row keeps its height whatever the text */
+.row .nm small.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.side .sub{grid-column:1/-1;display:flex;gap:8px;align-items:center;min-width:0;font-size:11.5px;color:var(--mut);margin-top:-1px}
+.row.side select.kind{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 2px;flex:none}
+.row.side .conv{margin:0;font-size:inherit;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.side input::placeholder{color:var(--mut);opacity:.8}
+html{overflow-anchor:none}

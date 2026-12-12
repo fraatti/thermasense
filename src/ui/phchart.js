@@ -12,10 +12,11 @@
  *  - all labels drawn last, clear of the dome, the cycle and each other
  * The measured cycle sits on top of the expected healthy cycle, with uncertainty bands for estimated pressures and
  * annotations next to the points. Drawn at the element's width. */
-import { t } from "../i18n/i18n.js";
+import { t, getLang } from "../i18n/i18n.js";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const num = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace("-", "−") : "");
+/** A number for the chart with the decimal separator of the language. */
+const num = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace("-", "−").replace(".", getLang() === "fi" ? "," : ".") : "");
 
 /** o: { th, cycle: [{n,h,p,est}], ghost: [{h,p}], bands: [[pLo,pHi]], ann: [{i,txt,s,dx,dy,anchor}],
  *       levels: [{T, cls: "src"|"snk", name}], interactive, sel, compact, id } -> { X, Y } coordinate functions. */
@@ -76,7 +77,7 @@ export function drawPH(svg, o) {
     const y = Y(p);
     if (y > H - m.b - 8 * k || y < m.t + 4 * k || yT.some((q) => Math.abs(q - y) < 14 * k)) continue;
     yT.push(y);
-    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--grid)"/><text x="${m.l - 5}" y="${(y + 4 * k).toFixed(1)}" text-anchor="end" font-size="${fs}" fill="var(--mut)">${String(p).replace(".", ",")}</text>`;
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--grid)"/><text x="${m.l - 5}" y="${(y + 4 * k).toFixed(1)}" text-anchor="end" font-size="${fs}" fill="var(--mut)">${num(p, p % 1 ? String(p).split(".")[1].length : 0)}</text>`;
   }
   const step = hmax - hmin > 300 ? 100 : 50;
   for (let h = Math.ceil(hmin / step) * step; h <= hmax; h += step) {
@@ -121,7 +122,7 @@ export function drawPH(svg, o) {
   for (const L of o.levels || []) {
     const p = th.pDew(L.T);
     if (!Number.isFinite(p) || p < pmin || p > pmax) continue;
-    const y = Y(p), txt = `${L.name} ${num(L.T, 1).replace(".", ",")} °C`, w = tw(txt, 0.92);
+    const y = Y(p), txt = `${L.name} ${num(L.T, 1)} °C`, w = tw(txt, 0.92);
     s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--${L.cls === "src" ? "cold" : "hot"})" stroke-width="1.2" stroke-dasharray="5 4" opacity=".8"/>`;
     const [pa, pb] = L.cls === "src" ? [ptXY[3], ptXY[0]] : [ptXY[2], ptXY[1]];
     const inner = L.cls === "src" ? -5 * k : 13 * k, outer = L.cls === "src" ? 13 * k : -5 * k;
@@ -134,53 +135,42 @@ export function drawPH(svg, o) {
     boxes.push([m.l, y - 1.5, W - m.r, y + 1.5]);
   }
 
-  // isotherms: the table's 20 K steps (10 K on a wide chart, the extra ones built from the saturation and vapour
-  // tables); coloured cold blue → grey (20 °C) → hot red, dotted inside the dome where they read as isobars
+  // isotherms: tabulated every 10 K (CoolProp, liquid part included); a wide chart shows all, others every 20 K.
+  // Coloured cold blue → grey (20 °C) → hot red, dotted inside the dome where they read as isobars. Lines are
+  // drawn whole and cut by the chart's clip path; the tight part inside the chart is only for the labels.
   const fam = o.fam || { iso: true, ise: !compact, qual: !compact };
-  const isoList = fam.iso ? [...d.iso] : [];
-  if (fam.iso && !compact && W >= 720) {
-    const have = new Set(d.iso.map(([T]) => T));
-    for (let T = -30; T < d.tc - 3; T += 10) {
-      if (have.has(T)) continue;
-      const pb = th.pBub(T), pd = th.pDew(T), hl = th.hLiq(T), hvT = th.hSatVap(T);
-      if (![pb, pd, hl, hvT].every(Number.isFinite)) continue;
-      const pts = [[hl, pmax * 1.3], [hl, pb], [hvT, pd]];
-      for (let p = pd * 0.92; p > pmin * 0.8; p *= 0.92) { const h = th.hVap(p, T); if (Number.isFinite(h)) pts.push([h, p]); }
-      isoList.push([T, pts]);
-    }
-    isoList.sort((a, b) => a[0] - b[0]);
-  }
+  const isoList = fam.iso ? d.iso.filter(([T]) => (!compact && W >= 720) || T % 20 === 0) : [];
   const pTop = d.sat[d.sat.length - 1][2], tTop = d.sat[d.sat.length - 1][0];
   const isoLab = [];
   for (const [T, pts] of isoList) {
-    const vis = pts.filter(([h, p]) => p >= pmin * 0.8 && p <= pmax * 1.3 && h >= hmin - 20 && h <= hmax + 20);
-    if (vis.length < 2) continue;
+    const vis = pts.filter(([h, p]) => p >= pmin && p <= pmax && h >= hmin && h <= hmax);
+    if (pts.length < 2) continue;
     const mix = Math.round(Math.min(1, Math.abs(T - 20) / (T <= 20 ? 40 : 60)) * 55);
     const ic = `color-mix(in srgb, var(${T <= 20 ? "--cold" : "--hot"}) ${mix}%, var(--isoc))`;
-    let run = [vis[0]], inside = null;
+    let run = [pts[0]], inside = null;
     const flush = () => { if (run.length > 1) s += `<path d="${P(run)}" fill="none" stroke="${ic}" stroke-width="${inside ? 0.9 : 1}" ${inside ? 'stroke-dasharray="2 3" opacity=".45"' : 'opacity=".8"'}/>`; };
-    for (let n = 1; n < vis.length; n++) {
-      const [ha, pa] = vis[n - 1], [hb, pb] = vis[n];
+    for (let n = 1; n < pts.length; n++) {
+      const [ha, pa] = pts[n - 1], [hb, pb] = pts[n];
       const pm = Math.sqrt(pa * pb), hm = (ha + hb) / 2;
       const two = pm <= pTop && hm > th.hLiqP(pm) + 0.5 && hm < th.hVapP(pm) - 0.5;
-      if (inside !== null && two !== inside) { flush(); run = [vis[n - 1]]; }
+      if (inside !== null && two !== inside) { flush(); run = [pts[n - 1]]; }
       inside = two;
-      run.push(vis[n]);
+      run.push(pts[n]);
     }
     flush();
-    isoLab.push([T, vis, ic]);
+    isoLab.push([T, vis, ic, pts]);
   }
 
   // isentropes (long dashes) and density lines (short dashes) in the vapour region, on wide charts
   const famL = [];
   {
-    for (const [key, list, dash, col, f, unit] of [["ise", d.ise, "8 3", "var(--ise)", (v) => `s ${num(v, 2).replace(".", ",")}`, "kJ/(kg·K)"], ["isd", d.isd, "3 3", "var(--isd)", (v) => `ρ ${num(v)}`, "kg/m³"]]) {
+    for (const [key, list, dash, col, f, unit] of [["ise", d.ise, "8 3", "var(--ise)", (v) => `s ${num(v, 2)}`, "kJ/(kg·K)"], ["isd", d.isd, "3 3", "var(--isd)", (v) => `ρ ${num(v)}`, "kg/m³"]]) {
       if (!fam[key]) continue;
       let first = true;
       for (const [v, raw] of list || []) {
         const pts = raw.filter(([h, p]) => p >= pmin && p <= pmax && h >= hmin && h <= hmax);
         if (pts.length < 2) continue;
-        s += `<path d="${P(pts)}" fill="none" stroke="${col}" stroke-width=".8" stroke-dasharray="${dash}" opacity=".55"/>`;
+        s += `<path d="${P(raw)}" fill="none" stroke="${col}" stroke-width=".8" stroke-dasharray="${dash}" opacity=".55"/>`;
         famL.push([key, pts, f(v) + (first ? ` ${unit}` : ""), col]);
         first = false;
       }
@@ -214,7 +204,7 @@ export function drawPH(svg, o) {
   // critical point, its label inside the dome
   if (pc <= pmax) {
     const cx = X(hc), cy = Y(pc);
-    s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.6" fill="var(--ink)"><title>${esc(t("chart.crit"))} ${num(pc, 1).replace(".", ",")} bar</title></circle>`;
+    s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="2.6" fill="var(--ink)"><title>${esc(t("chart.crit"))} ${num(pc, 1)} bar</title></circle>`;
     if (!compact) {
       const txt = t("chart.crit"), w = tw(txt, 0.9);
       const pick = [[cx - w / 2, cy + 16 * k], [cx - w / 2, cy + 28 * k], [cx + 7, cy - 5], [cx - w - 7, cy - 5]].find(([x, y]) => inChart(lbox(x, y, w, 0.9)) && !hit(lbox(x, y, w, 0.9)));
@@ -260,7 +250,7 @@ export function drawPH(svg, o) {
       if (pick) put(pick[0], pick[1], w, txt, ic);
     }
     for (const [x, pts] of qualL) {
-      const txt = `x ${num(x, 1).replace(".", ",")}`, w = tw(txt, 0.88);
+      const txt = `x ${num(x, 1)}`, w = tw(txt, 0.88);
       const pick = pts.slice(0, 6).map(([h, p]) => [X(h) + 3, Y(p) - 3]).find(([lx, ly]) => inChart(lbox(lx, ly, w, 0.88)) && !hit(lbox(lx, ly, w, 0.88)));
       if (pick) { boxes.push(lbox(pick[0], pick[1], w, 0.88)); lab += `<text x="${pick[0].toFixed(1)}" y="${pick[1].toFixed(1)}" font-size="${(fs * 0.88).toFixed(1)}" fill="var(--tpi)" ${halo}><title>${esc(t("chart.qx"))}</title>${txt}</text>`; }
     }
@@ -296,16 +286,35 @@ export function drawPH(svg, o) {
   svg.innerHTML = s;
   // geometry for picking a spot on the chart (phexplain.js), in screen coordinates
   const scr = (pts) => pts.map(([h, p]) => [X(h), Y(p)]);
-  const inR = (pts) => pts.filter(([h, p]) => p >= pmin && p <= pmax && h >= hmin && h <= hmax);
-  const famPts = (list) => list.map(([v, pts]) => ({ v, pts: scr(inR(pts)) })).filter((f) => f.pts.length > 1);
+  // a line cut exactly at the chart's edges, so a pick and its highlight reach the edge; runs inside are
+  // separated by null
+  const clip = (pts) => {
+    const [x0, x1, y0, y1] = [m.l, W - m.r, m.t, H - m.b], out = [];
+    for (let n = 1; n < pts.length; n++) {
+      const [ax, ay] = pts[n - 1], [bx, by] = pts[n], dx = bx - ax, dy = by - ay;
+      let t0 = 0, t1 = 1, ok = true;
+      for (const [pp, qq] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+        if (pp === 0) { if (qq < 0) ok = false; continue; }
+        const r = qq / pp;
+        if (pp < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+      }
+      if (!ok || t0 > t1) { if (out.length && out[out.length - 1]) out.push(null); continue; }
+      const a = [ax + t0 * dx, ay + t0 * dy], b = [ax + t1 * dx, ay + t1 * dy], last = out[out.length - 1];
+      if (!last || Math.hypot(last[0] - a[0], last[1] - a[1]) > 0.5) { if (last) out.push(null); out.push(a); }
+      out.push(b);
+    }
+    while (out.length && !out[out.length - 1]) out.pop();
+    return out;
+  };
+  const famPts = (list) => list.map(([v, pts]) => ({ v, pts: clip(scr(pts)) })).filter((f) => f.pts.length > 1);
   return {
     X, Y, W, H, m, th, cyc,
     Xi: (x) => hmin + ((x - m.l) / (W - m.l - m.r)) * (hmax - hmin),
     Yi: (y) => Math.exp(Math.log(pmin) + ((H - m.b - y) / (H - m.t - m.b)) * (Math.log(pmax) - Math.log(pmin))),
     pts: { p1: ptXY[0], p2: ptXY[1], p3: ptXY[2], p4: ptXY[3], ...(p2s ? { p2s } : {}) },
     lvls, crit: pc <= pmax ? [X(hc), Y(pc)] : null,
-    liq: scr(inR(liq)), vap: scr(inR(vap)),
-    fams: { iso: famPts(isoLab.map(([T, vis]) => [T, vis])), ise: famPts((d.ise || []).filter(() => fam.ise)), isd: famPts((d.isd || []).filter(() => fam.isd)), qual: famPts(qualL) },
+    liq: clip(scr([...liq, d.crit])), vap: clip(scr([d.crit, ...vap])),
+    fams: { iso: famPts(isoList), ise: famPts((d.ise || []).filter(() => fam.ise)), isd: famPts((d.isd || []).filter(() => fam.isd)), qual: famPts(qualL) },
   };
 }
 

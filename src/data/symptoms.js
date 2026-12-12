@@ -20,7 +20,7 @@ export const NODES = {
     { w: { brine_flow: 1.5, txv_starved: 1 }, next: "lp1" }, // comes back within minutes of running
     { w: {}, next: "lp1" }, // now and then
   ] },
-  lp1: { how: "lout", a: [
+  lp1: { types: ["MLP"], skip: "fan1", how: "lout", a: [
     { w: { brine_flow: 3 }, next: "lp2" }, // brine ΔT > 5 K
     { w: { pressure_switch: 1 }, next: "lp3" }, // 2–5 K (S8: switch or its wiring if the brine side is fine)
     { w: { undercharge: 1.5, txv_starved: 1 }, next: "lp3" }, // < 2 K
@@ -140,12 +140,24 @@ export const NODES = {
     { w: { soft_starter: 3, controls: -1 }, next: "end" }, // hums or clicks, trips
     { w: {}, next: "end" }, // silent
   ] },
+  // air units: the outdoor fan and coil, seen on site (no unit measures the air leaving the coil). fan1 in the
+  // LP alarm walk, fan2 after the frosting question
+  fan1: { types: ["VILP", "ILP"], skip: "lp3", a: [
+    { w: { brine_flow: 3, evaporator_fouling: -0.5 }, next: "lp3" }, // fan stopped, slow or stopping and starting
+    { w: { evaporator_fouling: 2.5 }, next: "lp3" }, // coil dirty, blocked or iced
+    { w: { brine_flow: -1.5, evaporator_fouling: -1.5 }, next: "lp3" }, // runs normally, coil clean and clear
+  ] },
+  fan2: { types: ["VILP", "ILP"], skip: "cop2", a: [
+    { w: { brine_flow: 3, evaporator_fouling: -0.5 }, next: "cop2" },
+    { w: { evaporator_fouling: 2.5 }, next: "cop2" },
+    { w: { brine_flow: -1.5, evaporator_fouling: -1.5 }, next: "cop2" },
+  ] },
   // air units: how the outdoor coil frosts, and the supply air test at full power in frost
   // (lampopumput.info 1, "Hemmo test"); water-to-water units skip it
   air1: { types: ["VILP", "ILP"], skip: "cop2", a: [
-    { w: { undercharge: 2.5 }, next: "cop2" }, // frosts only partly
-    { w: { evaporator_fouling: 1.5 }, next: "cop2" }, // frozen solid or defrost does not clear it
-    { w: { undercharge: -1.5 }, next: "cop2" }, // evenly; ILP blows above +50 °C at full power in frost
+    { w: { undercharge: 2.5 }, next: "fan2" }, // frosts only partly
+    { w: { evaporator_fouling: 1.5 }, next: "fan2" }, // frozen solid or defrost does not clear it
+    { w: { undercharge: -1.5 }, next: "fan2" }, // evenly; ILP blows above +50 °C at full power in frost
   ] },
   // compressor hot / hot gas alarm (forum S6, A01–A04)
   // a steady reading above 125 °C is a real fault more often than a sensor (forum C10: 132 °C, worn compressor);

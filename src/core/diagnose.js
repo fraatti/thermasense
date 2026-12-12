@@ -60,11 +60,9 @@ export const RULES = [
   { id: "dtw_low", f: "dtw", dir: "below", lim: 3, src: "vianhaku 3.2" },
   { id: "dtb_high", f: "dtb", dir: "above", lim: 5, src: "S4" },
   { id: "dtb_low", f: "dtb", dir: "below", lim: 1.5, src: "S4" },
-  { id: "dta_low", f: "dta", dir: "below", lim: 1.5, src: "vianhaku 3, omat mittaukset 10" },
-  // air units: a weak fan or a blocked filter makes the air side ΔT large (indoor: supply air far above the room,
-  // outdoor: the air leaving the coil far colder than outdoors); omat mittaukset 9 and 10
+  // air units: a weak fan or a blocked filter makes the indoor air ΔT large (supply air far above the room);
+  // omat mittaukset 9
   { id: "dti_high", f: "dti", dir: "above", lim: 32, src: "omat mittaukset 9" },
-  { id: "dta_high", f: "dta", dir: "above", lim: 8, src: "omat mittaukset 10" },
   { id: "dti_low", f: "dti", dir: "below", lim: 12, src: "omat mittaukset 9" },
   { id: "suc_above_brine", f: "sucMinusBrine", dir: "above", lim: 1, src: "S5" },
   { id: "td_residual_high", f: "tdRes", dir: "above", lim: 15, src: "Li & Braun, vianhaku 3.2" },
@@ -103,7 +101,7 @@ export const FAULTS = {
   undercharge: { prior: 0.12, src: "multi", ref: "vianhaku 2, 3.3; lampopumput.info 1; S6", fp: {
     // subcooling is the first sign; the valve holds the superheat and the hot gas only rises as it gets worse
     // (research notes 2: with an EEV subcooling is the best sign)
-    dsh: "+", td: "+", sh: "+", sc: "--", dtw: "-0", dtb: "-0", dta: "-0", dti: "-", sucMinusBrine: "+0",
+    dsh: "+", td: "+", sh: "+", sc: "--", dtw: "-0", dtb: "-0", dti: "-", sucMinusBrine: "+0",
     tdRes: "+0", eta: "-0", apprEvap: "+0", apprAir: "+0" } },
   overcharge: { prior: 0.03, src: "multi", ref: "vianhaku 2; lampopumput.info 2", fp: {
     dsh: "-0", sh: "-0", sc: "++", apprCond: "+", eta: "-0" } },
@@ -112,7 +110,7 @@ export const FAULTS = {
   condenser_fouling: { prior: 0.04, src: "general", ref: "vianhaku 2, 3.1", fp: {
     apprCond: "+++", dsh: "+0", td: "+0", sc: "-0", eta: "-0" } },
   brine_flow: { prior: 0.08, src: "multi", ref: "S4; vianhaku 2; lampopumput.info 6", fp: {
-    dtb: "+++", dta: "+++", dsh: "+", td: "+0", sh: "+0", apprEvap: "+0", apprAir: "+" } },
+    dtb: "+++", dsh: "+", td: "+0", sh: "+0", apprEvap: "+0", apprAir: "+" } },
   evaporator_fouling: { prior: 0.05, src: "general", ref: "vianhaku 2, 3.1", fp: {
     apprEvap: "+++", apprAir: "+++", dsh: "+0", eta: "-0" } },
   liquid_restriction: { prior: 0.03, src: "multi", ref: "vianhaku 2; Sporlan 10-143", fp: {
@@ -120,7 +118,7 @@ export const FAULTS = {
   // a starving valve either overheats the gas or, nearly shut, passes so little that the hot gas goes cold
   // (forum C09, C27): the discharge superheat may sit at either end
   txv_starved: { prior: 0.1, src: "multi", ref: "Sporlan 10-143; S4, S5, S9; Danfoss TEV", fp: {
-    sh: "++", sc: "+", dsh: ["±", "forum"], td: "+", dtb: "-", dta: "-", sucMinusBrine: "++", apprEvap: "+",
+    sh: "++", sc: "+", dsh: ["±", "forum"], td: "+", dtb: "-", sucMinusBrine: "++", apprEvap: "+",
     apprAir: "+", eta: "-0" } },
   txv_flood: { prior: 0.04, src: "multi", ref: "Sporlan 10-143; vianhaku 2; lampopumput.info 4", fp: {
     sh: "---", dsh: "--", sc: "-0", tdRes: "-0" } },
@@ -207,7 +205,7 @@ function featureDeps(cyc) {
   const H = cyc?.hi ? [cyc.hi.how] : [], L = cyc?.lo ? [cyc.lo.how] : [];
   return {
     dsh: ["td", ...H], td: ["td"], sh: ["imu", ...L], sc: ["neste", ...H], tdRes: ["td", "imu", ...H, ...L],
-    dtw: ["meno", "paluu"], dtb: ["lin", "lout"], dta: ["ulko", "ulkoout"], dti: ["puhallus", "huone"],
+    dtw: ["meno", "paluu"], dtb: ["lin", "lout"], dti: ["puhallus", "huone"],
     sucMinusBrine: ["imu", "lin"], iUnb: ["virta1", "virta2", "virta3"],
     eta: ["virtaus", "teho", "virta", "virta1", "virta2", "virta3", "jannite", "meno", "paluu", ...(cyc?.copBasis?.fluid ? ["lin", "ulko", "puhallus"] : [...H, ...L])],
     apprCond: ["meno", ...H], apprEvap: ["lout", ...L], apprAir: ["ulko", ...L],
@@ -225,7 +223,6 @@ function predictReading(k, m, cyc, ctx) {
     case "paluu": return v("meno") - 7;
     case "lin": return v("lout") + 3.5;
     case "lout": return v("lin") - 3.5;
-    case "ulkoout": return v("ulko") - 4;
     case "lauh": return v("meno") + 3;
     case "hoyr": return ctx.type === "MLP" ? v("lout") - 4 : v("ulko") - 8;
     default: return NaN;
