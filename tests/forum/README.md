@@ -95,3 +95,48 @@ Ei korjattu, ehdotuksia:
 - **Toistuva vaje täytön jälkeen** (C17) ja **punnittu täyttö** (C18) historiatietona.
 - **Syyluokat** pehmokäynnistimelle tai sähkövialle (C21, S15) ja vaihtoventtiilin vuodolle (C12, C22, S13).
 - **Aikasarjat** (HA-kortti): laskennallinen vakioarvo (A14), lukema ei reagoi käynnistykseen (A05) ja hyppivä lukema (A02, A03) näkyvät vain historiasta.
+
+## Ulkoinen held-out-joukko (ext), 12.12.2026
+
+`cases-ext.js` sisältää projektin muiden säikeiden keräämät tapaukset (lampopumput.info sekä englannin-, ruotsin-,
+norjan- ja saksankieliset foorumit). Niitä ei luettu sääntöjä kirjoitettaessa, eikä sääntöihin ole koskettu niiden
+perusteella. Pisteytetään vain varmistetut (V) ja todennäköiset (T) syyt. Avoimet (A) tapaukset ajetaan vain
+vertailuksi (`EXT_OPEN_CASES`). Pois jätetyt tapaukset perusteluineen ovat listassa `EXT_EXCLUDED`. Suurin ryhmä on
+jäähdytystilan AC-laitteet ja R22, jotka moottori ei osaa käsitellä.
+
+Harnessiin lisättiin ILP/VILP-kentät (ulko, ulkoout, huone, puhallus, teho, virtaus, taaj) sekä mittarin asteikolta
+luetut kylläisyyslämpötilat te/tc. Täydennystila täyttää ILP:lle huonelämmön ja ilmalaitteille ulkolämmön. Liuoksen
+lähtölämpö täydennetään arvolla liuos sisään − 3 K, jos tulolämpö on tiedossa, jotta täyttö ei keksi keruuvikaa
+(L45). Foorumitapausten tulokset eivät muuttuneet.
+
+| ext, 21 tapausta | top-1 | top-3 | huom. |
+|---|---|---|---|
+| Mittausanalyysi (16 tapausta, joissa vähintään yksi lukema) | 2 | 4 | 11 "terve" |
+| Oirepolku (18 tapausta, joissa oire) | 8 (44 %) | 13 (72 %) | dev-joukossa 57 % / 86 % |
+| Terveet ILP:t L66, L67 | ei vääriä hälytyksiä (2/2) | | |
+| Anturiviat (7) | 5 liputettu | | LA01 ja LA08 eivät |
+
+Mittausanalyysi osuu: L26 (vajaus, VILP), M28 (anturi) sekä top-3:ssa L36 (kulunut kompressori) ja M15 (vajaus, ILP,
+höyrystyminen 33 K ulkoilman alla). Ohilyönnit johtuvat pääosin tästä:
+
+- **Ilmalaitteiden vajaus ei näy ilman painetta** (L15, L63, M14). Ainoat lukemat ovat puhallus, huone, ulko ja
+  teho, eikä yksikään sääntö vertaa puhalluslämpöä tai lämmityskykyä odotettuun. Sama heikkous näkyi simulaattorissa
+  (ei dti- tai dta-sääntöä).
+- **Ajoittaiset viat** (L06 HP-häly patteripumpun ollessa 90 %): mittaushetkellä kaikki on normaalia.
+- **Ylitäyttö pelkillä veden ja imun lämpötiloilla** (L45): ilman nestelinjan lämpöä tai korkeapainetta
+  alijäähtymistä ei näe.
+- **Nelitieventtiilin läpivuoto** (M07): luokkaa ei ole, ja kuvio (LP korkea, HP matala, imu lämmin) menee
+  vajaukselle, ei kompressorille.
+- **M21**: meno < paluu, joten moottori ilmoittaa anturivian. Se on järkevä vastaus, mutta varsinainen vika
+  (sihti) jää löytämättä.
+
+Oirepolun ohilyönnit: L45 (HP-häly normaalilla ΔT:llä ohjaa pressostaattiin), M07 (ei luokkaa), M25 (EEV:n hitaus
+käynnistyksessä), M26 ja M27 (magneettiventtiili: polku ei kysy näkölasia eikä nestelinjaa ilman lukemaa).
+
+Avoimien vertailu: L40 (täyttö todettu oikeaksi) → terve, M22/M23 → lämmönjaon virtaus, M18 → vajaus ja L47 →
+paisari auki vastaavat ketjun omaa epäilyä. M17 (R32, HP 21 bar(g), meno 47) saa anturivian, koska HP:n
+lauhtumislämpö jää menoveden alle, mikä on ketjun "ristiriitainen kuvio". L58 ja L65 (epäilty vajaus, ILP) ovat
+terveitä samasta syystä kuin L15.
+
+Ext-tapaukset, jotka osuvat nyt, on lisätty `baseline.js`:ään regressiovahdiksi. Ne eivät ole viritystavoite.
+Huom. 11 tapauksessa kylmäaine on oletettu (`refAssumed`), koska ketjussa sitä ei kerrottu.

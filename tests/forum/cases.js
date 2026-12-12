@@ -7,7 +7,7 @@
  *
  * Fields
  *   conf    V = fixed and confirmed, T = probable (expert judgement or partly confirmed), A = open
- *   set     dev | holdout | semi (lampopumput.info, read while the research notes were written)
+ *   set     dev | holdout | semi (lampopumput.info, read while the research notes were written) | ext (cases-ext.js)
  *   expect  CAUSES ids that count as a correct diagnosis. [] with scope "out": the cause has no class
  *   scope   in | partial (closest class only) | out (no class for it) | none (nothing to test with)
  *   facts   readings reported in the thread, before the fix, compressor running:
@@ -19,7 +19,10 @@
  *           listed is answered "no measurement" (the UI's skip). Only observations reported before the
  *           fix are used, never the root cause itself.
  */
-export const CASES = [
+import { EXT_CASES, EXT_SENSOR_CASES, EXT_OPEN_CASES } from "./cases-ext.js";
+export { HEALTHY_CASES, EXT_EXCLUDED } from "./cases-ext.js";
+
+const FORUM_CASES = [
   // ---------- forum cases with a confirmed (V) or probable (T) cause ----------
   { id: "C01", set: "dev", conf: "V", ref: "R407C", type: "MLP", expect: ["brine_flow"], scope: "in",
     cause: "keruupiirin nestevaje (paisuntasäiliö tyhjä)", facts: { dtb: 3.5 },
@@ -118,9 +121,11 @@ export const CASES = [
     fill: { meno: 30 }, notes: "meno ei tiedossa; kuumakaasu oli normaalisti 57, joten meno ≤ 30 oletettu",
     sym: { id: "cop", a: { cop2: 2 } }, url: "lampopumput.info (vianmääritysmuistio)" },
 ];
+/** All scored cases: the forum cases above and the external held-out set of cases-ext.js (set "ext"). */
+export const CASES = [...FORUM_CASES, ...EXT_CASES];
 
 /** Sensor and reading faults: the plausibility check should flag them (A04 is a control: real reading). */
-export const SENSOR_CASES = [
+const FORUM_SENSOR_CASES = [
   { id: "A01", ref: "R407C", facts: { td: 41.6 }, fault: true, note: "kuumakaasuanturi rikki, kompura käy" },
   { id: "A02", ref: "R407C", facts: { td: -12 }, fault: true },
   { id: "A03", ref: "R407C", facts: { td: 39 }, fault: true, note: "lukema 39–84 hyppii; alin arvo" },
@@ -136,9 +141,10 @@ export const SENSOR_CASES = [
   { id: "A15", ref: "R410A", facts: { meno: 35, paluu: 37 }, fault: true, synthetic: true, note: "paluu > meno; luvut oletettu" },
   { id: "H02", ref: "R407C", facts: { dtb: 23.2 }, fault: true, note: "held-out: IR 2–4 K, näyttö 23,2 K" },
 ];
+export const SENSOR_CASES = [...FORUM_SENSOR_CASES, ...EXT_SENSOR_CASES];
 
 /** Open cases (no confirmed cause): run for information only, never scored. */
-export const OPEN_CASES = [
+const FORUM_OPEN_CASES = [
   { id: "C08", ref: "R407C", type: "MLP", facts: { td: 108, dtb: 3 }, cause: "avoin: vaje / paisari / punosletkut" },
   { id: "C16", ref: "R407C", type: "MLP", facts: { meno: 70, td: 92, dtw: 23 }, cause: "avoin: tukos + ilma" },
   { id: "C25", ref: "R407C", type: "MLP", facts: { td: 120 }, cause: "avoin: kompura lopussa / vuoto" },
@@ -148,3 +154,4 @@ export const OPEN_CASES = [
   { id: "V04", ref: "R410A", type: "MLP", facts: { meno: 50, paluu: 41 }, cause: "avoin: EEV ääriasennossa?" },
   { id: "V05", ref: "R407C", type: "MLP", facts: { lin: 3.4, lout: -1.5, imu: 1.6 }, cause: "avoin: nollatulistus" },
 ];
+export const OPEN_CASES = [...FORUM_OPEN_CASES, ...EXT_OPEN_CASES];
