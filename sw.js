@@ -1,9 +1,9 @@
 /* Offline cache. Bump VERSION with every release so that the new files are fetched. */
-const VERSION = "thermasense-0.3.0";
+const VERSION = "thermasense-0.3.1";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/app.css", "icons/icon.svg", "icons/icon-192.png",
-  "src/ui/app.js", "src/ui/phchart.js", "src/core/thermo.js", "src/core/cycle.js", "src/core/plausibility.js", "src/core/diagnose.js",
-  "src/data/refrigerants.json", "src/data/fields.js", "src/data/examples.js", "src/data/presets.js", "src/data/symptoms.js",
+  "src/ui/app.js", "src/ui/phchart.js", "src/ui/phexplain.js", "src/core/thermo.js", "src/core/cycle.js", "src/core/plausibility.js", "src/core/diagnose.js",
+  "src/data/refrigerants.json", "src/data/fields.js", "src/data/examples.js", "src/data/symptoms.js",
   "src/i18n/i18n.js", "src/i18n/fi.js", "src/i18n/en.js",
 ];
 self.addEventListener("install", (e) => {

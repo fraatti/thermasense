@@ -50,7 +50,7 @@ a{color:var(--acc)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);align-items:center}
 .legend i{display:inline-block;width:22px;height:0;border-top:2px solid var(--cyc);vertical-align:middle;margin-inline-end:5px}
 .legend i.g{border-top:2px dashed var(--ghost)}.legend i.e{border-top:3px dotted var(--cyc)}
-.legend i.h{border-top-color:var(--hot)}.legend i.x{border-top:2px dashed var(--warm)}.legend i.c{border-top-color:var(--cold)}
+.legend i.h{border-top-color:var(--hot)}.legend i.xp{border-top:2px dashed var(--warm)}.legend i.c{border-top-color:var(--cold)}
 .pt{cursor:pointer}.pt:focus{outline:none}.pt:focus-visible .ring{stroke:var(--acc);stroke-width:3}
 .pop{position:absolute;z-index:5;width:260px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 10px 30px rgba(6,34,46,.25)}
 .pop h3{display:flex;justify-content:space-between;align-items:center;margin:0}
@@ -68,6 +68,7 @@ button.fig.open{outline:2px solid var(--acc);outline-offset:1px}
 #cops .figs{margin-top:10px}
 .copinfo{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--panel2);font-size:14px;line-height:1.45}
 .copinfo code{font-size:13px;color:var(--mut);white-space:normal}
+.safety{background:var(--warnbg);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px}
 .fig.est b::after{content:" ~";font-weight:500;opacity:.7}
 .fgrid{display:grid;gap:0 28px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .grp{margin-top:6px}
@@ -115,7 +116,6 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 .dlg{padding:18px 20px}
 .dlgh{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .small{font-size:14px}
-.safety{background:var(--warnbg);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px}
 .sym{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .sym button{text-align:start;border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:14px;min-height:88px;display:grid;gap:4px;align-content:start;color:var(--ink)}
 .sym button b{font:600 17px "Space Grotesk",sans-serif}.sym button span{font-size:14px;color:var(--mut)}
@@ -130,7 +130,6 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 .steps{display:flex;gap:4px;margin-bottom:12px}.steps i{height:4px;flex:1;border-radius:2px;background:var(--line)}.steps i.on{background:var(--acc)}
 .res{border:2px solid var(--acc)}
 .big{font-size:26px;margin:4px 0 8px}
-.foot{font-size:13px;color:var(--mut);text-align:center;padding:20px 16px 90px;max-width:900px;margin:auto}
 .bnav{display:none}
 @media (max-width:700px){
  .tabs{display:none}
@@ -149,3 +148,26 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 .famchips .chip{font:inherit;font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--mut);cursor:pointer}
 .famchips .chip.on{color:var(--ink);border-color:currentColor}
 .famchips .chip.f-iso.on{color:var(--hot)}.famchips .chip.f-ise.on{color:var(--ise)}.famchips .chip.f-isd.on{color:var(--isd)}.famchips .chip.f-qual.on{color:var(--tpi)}
+.phsel{margin-bottom:8px}.phsel .seg{display:inline-flex;margin-top:4px}
+/* picking a spot on the p-h chart, point table and energy balance, enlarged chart */
+.famchips #famChips{display:contents}
+.famchips .bigbtn{margin-left:auto;font-size:13px;padding:3px 12px}
+.chartwrap svg{cursor:crosshair}
+.phcur .phx{stroke:var(--ink);stroke-width:.8;stroke-dasharray:3 3;opacity:.55}
+.phcur .phxd{fill:var(--acc)}
+.phcur .phhl{fill:none;stroke:var(--acc);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;opacity:.4}
+.phcur .phhlc{fill:none;stroke:var(--acc);stroke-width:3;opacity:.7}
+.phinfo{position:relative;min-height:3.4em;margin:8px 0 4px;padding:8px 34px 8px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;line-height:1.45}
+.phinfo .hint{color:var(--mut)}
+.phinfo .phclr{position:absolute;top:4px;right:6px}
+.phinfo .phread{margin-top:4px;color:var(--mut);font-variant-numeric:tabular-nums;font-size:13px}
+.phtabs{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:10px}
+.phtabs table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.phtabs caption{text-align:left;font-weight:600;padding-bottom:4px}
+.phtabs th,.phtabs td{padding:2px 8px;border-bottom:1px solid var(--line);text-align:right}
+.phtabs th:first-child{text-align:left;font-weight:600}
+.phtabs thead th{color:var(--mut);font-weight:500}
+.phtabs tr.est td{font-style:italic;color:var(--mut)}
+.baltab tr[title]{cursor:help}
+.chartcard.big{position:fixed;inset:0;z-index:50;border-radius:0;overflow:auto;margin:0}
+body.noscroll{overflow:hidden}

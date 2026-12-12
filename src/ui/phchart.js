@@ -21,12 +21,12 @@ const num = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace("-", "−")
  *       levels: [{T, cls: "src"|"snk", name}], interactive, sel, compact, id } -> { X, Y } coordinate functions. */
 export function drawPH(svg, o) {
   const W = svg.clientWidth || 600, compact = o.compact || W < 520;
-  const H = Math.round(W < 600 ? Math.max(300, W * 0.95) : Math.max(260, Math.min(W * 0.66, 540)));
+  const H = o.H ? Math.round(o.H) : Math.round(W < 600 ? Math.max(300, W * 0.95) : Math.max(260, Math.min(W * 0.66, 540)));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("height", H);
   const th = o.th, d = th.d, cyc = o.cycle, gh = [...(o.ghost || [])];
   const ok = (q) => Number.isFinite(q.h) && Number.isFinite(q.p) && q.p > 0;
-  if (!cyc.every(ok)) { svg.innerHTML = ""; return { X: () => NaN, Y: () => NaN }; }
+  if (!cyc.every(ok)) { svg.innerHTML = ""; return null; }
   if (!gh.every(ok)) gh.length = 0;
   const all = [...cyc, ...gh];
 
@@ -117,6 +117,7 @@ export function drawPH(svg, o) {
   for (const b of o.bands || []) s += `<rect x="${m.l}" width="${W - m.l - m.r}" y="${Y(b[1])}" height="${Math.max(1, Y(b[0]) - Y(b[1]))}" fill="var(--acc)" opacity=".09"/>`;
 
   // source and sink levels: the saturation pressure at their temperature
+  const lvls = [];
   for (const L of o.levels || []) {
     const p = th.pDew(L.T);
     if (!Number.isFinite(p) || p < pmin || p > pmax) continue;
@@ -128,6 +129,7 @@ export function drawPH(svg, o) {
     const cand = [[xm, y + inner], [xr, y + outer], [xl, y + outer], [xr, y + inner], [xl, y + inner], [xm, y + outer]];
     const pick = cand.find(([x, ty]) => !hit(lbox(x, ty, w, 0.92))) || cand[0];
     boxes.push(lbox(pick[0], pick[1], w, 0.92));
+    lvls.push({ ...L, y, box: [pick[0] - 3, pick[1] - 12 * k, pick[0] + w + 3, pick[1] + 4 * k] });
     lab += `<text x="${pick[0].toFixed(1)}" y="${pick[1].toFixed(1)}" font-size="${(fs * 0.92).toFixed(1)}" font-weight="600" fill="var(--${L.cls === "src" ? "cold" : "hot"})" ${halo}>${esc(txt)}</text>`;
     boxes.push([m.l, y - 1.5, W - m.r, y + 1.5]);
   }
@@ -197,6 +199,9 @@ export function drawPH(svg, o) {
   // expected healthy cycle, then the measured cycle: compression and condensing red, expansion orange dashed,
   // evaporation blue; arrows in the middle; estimated segments dotted
   if (gh.length) s += `<path d="${P([...gh, gh[0]].map((q) => [q.h, q.p]))}" fill="none" stroke="var(--ghost)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  // ideal (isentropic) compression 1 → 2s, dashed, with its end point
+  const p2s = o.p2s && ok(o.p2s) ? [X(o.p2s.h), Y(o.p2s.p)] : null;
+  if (p2s) s += `<line x1="${ptXY[0][0].toFixed(1)}" y1="${ptXY[0][1].toFixed(1)}" x2="${p2s[0].toFixed(1)}" y2="${p2s[1].toFixed(1)}" stroke="var(--ise)" stroke-width="1.4" stroke-dasharray="4 3"/>`;
   const sw = compact ? 2.2 : 2.8;
   for (const [a, b, col, dash] of [[0, 1, "hot", ""], [1, 2, "hot", ""], [2, 3, "warm", "7 4"], [3, 0, "cold", ""]]) {
     const A = cyc[a], B = cyc[b], e = A.est || B.est;
@@ -274,7 +279,12 @@ export function drawPH(svg, o) {
     const w = tw(a.txt, 1.05) + 16, h = 22 * k, ax = Math.min(Math.max(x - (a.anchor === "end" ? w : 0), m.l + 2), W - m.r - w);
     lab += `<g><rect x="${ax.toFixed(1)}" y="${(y - 13 * k).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h / 2).toFixed(1)}" fill="var(--panel)" stroke="${c}" stroke-width="1.5"/><text x="${(ax + 8).toFixed(1)}" y="${(y + 2 * k).toFixed(1)}" font-size="${fs}" font-weight="600" fill="${c}">${esc(a.txt)}</text></g>`;
   }
-  s += `<g>${lab}</g>`;
+  if (p2s) {
+    s += `<circle cx="${p2s[0].toFixed(1)}" cy="${p2s[1].toFixed(1)}" r="3.2" fill="var(--ise)"><title>${esc(t("ph.p2sTitle"))}</title></circle>`;
+    const w = tw("2s"), pick = [[p2s[0] - 5 - w, p2s[1] - 6 * k], [p2s[0] - 5 - w, p2s[1] + 14 * k], [p2s[0] + 5, p2s[1] + 14 * k]].find(([x, y]) => !hit(lbox(x, y, w)));
+    if (pick) { boxes.push(lbox(pick[0], pick[1], w)); lab += `<text x="${pick[0].toFixed(1)}" y="${pick[1].toFixed(1)}" font-size="${fs}" font-weight="600" fill="var(--ise)" ${halo}>2s</text>`; }
+  }
+  s += `<g>${lab}</g><g class="phcur" pointer-events="none"></g>`;
 
   // points last, on top of everything
   for (const q of cyc) {
@@ -284,6 +294,18 @@ export function drawPH(svg, o) {
       `<text x="${x}" y="${y + 4.5 * Math.min(k, 1.15)}" text-anchor="middle" font-size="${((compact ? 11 : 13) * Math.min(k, 1.15)).toFixed(1)}" font-weight="700" fill="${q.est ? "var(--cyc)" : "var(--panel)"}" style="pointer-events:none">${q.n}</text></g>`;
   }
   svg.innerHTML = s;
-  return { X, Y };
+  // geometry for picking a spot on the chart (phexplain.js), in screen coordinates
+  const scr = (pts) => pts.map(([h, p]) => [X(h), Y(p)]);
+  const inR = (pts) => pts.filter(([h, p]) => p >= pmin && p <= pmax && h >= hmin && h <= hmax);
+  const famPts = (list) => list.map(([v, pts]) => ({ v, pts: scr(inR(pts)) })).filter((f) => f.pts.length > 1);
+  return {
+    X, Y, W, H, m, th, cyc,
+    Xi: (x) => hmin + ((x - m.l) / (W - m.l - m.r)) * (hmax - hmin),
+    Yi: (y) => Math.exp(Math.log(pmin) + ((H - m.b - y) / (H - m.t - m.b)) * (Math.log(pmax) - Math.log(pmin))),
+    pts: { p1: ptXY[0], p2: ptXY[1], p3: ptXY[2], p4: ptXY[3], ...(p2s ? { p2s } : {}) },
+    lvls, crit: pc <= pmax ? [X(hc), Y(pc)] : null,
+    liq: scr(inR(liq)), vap: scr(inR(vap)),
+    fams: { iso: famPts(isoLab.map(([T, vis]) => [T, vis])), ise: famPts((d.ise || []).filter(() => fam.ise)), isd: famPts((d.isd || []).filter(() => fam.isd)), qual: famPts(qualL) },
+  };
 }
 

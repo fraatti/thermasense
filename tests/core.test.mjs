@@ -187,3 +187,17 @@ test("expected COP as in the HA card: 0.5 × supply–source Carnot, else 0.6 ×
   // the evaporator approach is taken from the dew point, as in the card
   assert.ok(Math.abs(a.f.apprEvap - (0 - a.t0)) < 1e-9);
 });
+
+test("electric power from clamp meter currents; phase current unbalance points to an electrical fault", async () => {
+  const { electricPower } = await import("../src/core/cycle.js");
+  const one = electricPower({ virta: S(10), jannite: S(230) });
+  assert.ok(Math.abs(one.P - 2.07) < 1e-9 && one.est);
+  const three = electricPower({ vaiheet: S(3), virta1: S(3), virta2: S(3), virta3: S(3) });
+  assert.ok(Math.abs(three.P - (Math.sqrt(3) * 400 * 3 * 0.9) / 1000) < 1e-9);
+  assert.ok(three.unb === 0);
+  const base = { meno: S(35), paluu: S(28.5), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(4), vaiheet: S(3) };
+  const bad = analyse(TH.R407C, { ...base, virta1: S(4.2), virta2: S(4.1), virta3: S(1.2) }, { type: "MLP" });
+  assert.equal(bad.causes[0]?.id, "soft_starter");
+  const ok = analyse(TH.R407C, { ...base, virta1: S(3.0), virta2: S(3.1), virta3: S(3.05) }, { type: "MLP" });
+  assert.ok(!ok.causes.some((c) => c.id === "soft_starter"));
+});

@@ -4,12 +4,12 @@ import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
 import { analyse, CAUSES, RULES, limitOf } from "../core/diagnose.js";
 import { FIELDS, GROUPS, DEFAULT_REF, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
-import { PRESETS, presetTraits } from "../data/presets.js";
 import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
+import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -17,15 +17,15 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", preset: "", model: "", m: {}, sel: null, fam: null };
+const st = { lang: "fi", type: "MLP", ref: "R407C", pUnit: "a", ex: "undercharge", m: {}, sel: null, fam: null };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, preset: st.preset, model: st.model, m: st.m, fam: st.fam })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, pUnit: st.pUnit, ex: st.ex, m: st.m, fam: st.fam })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "mode", "pUnit", "ex", "preset", "model"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "pUnit", "ex"]) if (typeof s[k] === "string") st[k] = s[k];
       if (s.m && typeof s.m === "object") st.m = s.m;
       if (s.fam && typeof s.fam === "object") st.fam = s.fam;
       return true;
@@ -41,8 +41,11 @@ function loadExample(id) {
   st.sel = null;
 }
 /** Measurements for the core: only fields of this unit type, pressures to bar(a). */
+const phases = () => (st.m.vaiheet?.v === 1 ? 1 : st.m.vaiheet?.v === 3 ? 3 : st.type === "ILP" ? 1 : 3);
+/** Fields shown for this unit type and number of phases. */
+const shownFields = () => fieldsFor(st.type).filter((f) => !f.ph || f.ph === phases());
 function coreInput() {
-  const ids = new Set(fieldsFor(st.type).map((f) => f.id)), m = {};
+  const ids = new Set(shownFields().map((f) => f.id)), m = { vaiheet: { v: phases(), src: "own" } };
   for (const [k, x] of Object.entries(st.m)) {
     if (!ids.has(k) || !x || !Number.isFinite(x.v) || x.src === "none") continue;
     m[k] = { v: (k === "hp" || k === "lp") && st.pUnit === "g" ? x.v + ATM : x.v, src: x.src };
@@ -61,34 +64,31 @@ function applyTexts() {
 
 /* ---------- analysis view ---------- */
 function renderSetup() {
-  $("selPreset").innerHTML = `<option value="">${esc(t("setup.presetNone"))}</option>` + PRESETS.map((p) => `<option value="${p.id}" ${p.id === st.preset ? "selected" : ""}>${esc(p.name)}</option>`).join("");
-  $("inModel").value = st.model; $("inModel").placeholder = t("setup.modelPh");
-  const tl = Object.entries(presetTraits(st.preset)).map(([k, v]) => t("trait." + k, { v }));
-  $("traitNote").hidden = !tl.length; $("traitNote").textContent = tl.length ? t("setup.traits", { list: tl.join("; ") }) : "";
   $("selRef").innerHTML = REFRIGERANTS.map((k) => `<option ${k === st.ref ? "selected" : ""}>${k}</option>`).join("");
   $("segType").innerHTML = ["MLP", "VILP", "ILP"].map((k) => `<button type="button" aria-pressed="${k === st.type}" data-type="${k}" title="${esc(t("types." + k))}">${k}</button>`).join("");
-  $("selMode").innerHTML = ["heat", "dhw"].map((k) => `<option value="${k}" ${k === st.mode ? "selected" : ""}>${esc(t("setup." + k))}</option>`).join("");
   const exs = EXAMPLES.filter((e) => e.type === st.type);
   $("selEx").innerHTML = `<option value="">${esc(t("setup.own"))}</option>` + exs.map((e) => `<option value="${e.id}" ${e.id === st.ex ? "selected" : ""}>${esc(t("ex." + e.id))}</option>`).join("");
 }
 
-let R = null, XY = null;
+let R = null, XY = null, P2S = null;
+/* A picked spot on the chart (phexplain.js): mouse hover previews, a click or tap locks, × or Esc clears. */
+let phSel = null, phLock = false, big = false;
 /* Line families on the chart: the user's choice, else isotherms, isentropes and quality lines (narrow: isotherms). */
 const FAMS = ["iso", "ise", "isd", "qual"];
 const famOf = () => st.fam || ((($("mainChart").clientWidth || 600) < 520) ? { iso: true } : { iso: true, ise: true, qual: true });
 const stat = (k, x, f = {}) => {
   if (k === "dsh" && Number.isFinite(x)) {
-    const tr = presetTraits(st.preset), hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
+    const tr = {}, hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
     return x > hi + 10 || x < lo - 5 ? "bad" : x > hi || x < lo ? "warn" : "ok";
   }
-  const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dta: [2.5, 7, 1.5, 9], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7] }[k];
+  const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dta: [2.5, 7, 1.5, 9], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] }[k];
   if (!lim || !Number.isFinite(x)) return "";
   return x < lim[2] || x > lim[3] ? "bad" : x < lim[0] || x > lim[1] ? "warn" : "ok";
 };
 
 function renderAnalysis() {
   const th = REF[st.ref];
-  R = analyse(th, coreInput(), { type: st.type, mode: st.mode, traits: presetTraits(st.preset) });
+  R = analyse(th, coreInput(), { type: st.type, traits: {} });
   const c = R.cyc, svg = $("mainChart");
   if (!c) {
     svg.innerHTML = "";
@@ -97,6 +97,9 @@ function renderAnalysis() {
     $("pop").hidden = true;
     $("figs").innerHTML = "";
     $("cops").innerHTML = "";
+    $("phinfo").innerHTML = "";
+    $("phtab").innerHTML = "";
+    XY = null;
   } else {
     $("chartEmpty").hidden = true;
     const ann = [];
@@ -114,7 +117,13 @@ function renderAnalysis() {
       { T: val(st.type === "ILP" ? "puhallus" : "meno"), cls: "snk", name: t(st.type === "ILP" ? "chart.snkAir" : "chart.snk") },
     ].filter((l) => Number.isFinite(l.T));
     const fam = famOf();
-    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel });
+    // end of ideal (isentropic) compression from point 1 to the condensing pressure
+    const iso = th.isentropicTo(c.p2, th.sVap(c.p1, c.pts[0].T));
+    P2S = iso && Number.isFinite(iso.h) ? { h: iso.h, p: c.p2, T: iso.T } : null;
+    const bigH = big ? Math.max(320, window.innerHeight - $("chartWrap").getBoundingClientRect().top - 24) : 0;
+    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel, p2s: P2S, H: bigH });
+    explain(XY, c, P2S, phSel, svg, $("phinfo"));
+    $("phtab").innerHTML = pointTable(c, P2S);
     $("famChips").innerHTML = FAMS.map((k) => `<button type="button" class="chip f-${k}${fam[k] ? " on" : ""}" data-fam="${k}" aria-pressed="${!!fam[k]}">${esc(t("chart.fam_" + k))}</button>`).join("");
     renderFigs(c);
   }
@@ -130,7 +139,7 @@ function renderFigs(c) {
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
     fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dta", f.dta, "K") + fig("dti", f.dti, "K", 0) +
-    fig("q", f.q, "kW") + fig("pr", f.pr, "", 1);
+    fig("q", f.q, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
   renderCop(c);
 }
 
@@ -238,13 +247,14 @@ function rowHtml(f) {
     (miss || v.src === "own" ? `<div class="how">${esc(t(miss ? "missing" : "ownNote"))} <button type="button" class="lnk" data-how="${f.id}">${esc(t("measure"))} →</button></div>` : "") + `</div>`;
 }
 function renderFields() {
-  const fs = fieldsFor(st.type);
+  const fs = shownFields();
   let h = "";
   for (const g of GROUPS) {
     const list = fs.filter((f) => f.g === g);
     if (!list.length) continue;
     let inner = list.map(rowHtml).join("");
     if (g === "R") inner += `<div id="derived"></div>`;
+    if (g === "E") inner = `<div class="lbl phsel"><span>${esc(t("elec.phases"))}</span><div class="seg" role="group">${[1, 3].map((n) => `<button type="button" data-phases="${n}" aria-pressed="${phases() === n}" class="${phases() === n ? "on" : ""}">${esc(t("elec.ph" + n))}</button>`).join("")}</div></div>` + inner;
     if (g === "P") inner = `<label class="unit">${esc(t("pUnit.label"))} <select id="selPU"><option value="a" ${st.pUnit === "a" ? "selected" : ""}>${esc(t("pUnit.a"))}</option><option value="g" ${st.pUnit === "g" ? "selected" : ""}>${esc(t("pUnit.g"))}</option></select></label>` + inner;
     const open = g === "P" && (st.m.hp?.src !== "none" && Number.isFinite(st.m.hp?.v) || st.m.lp?.src !== "none" && Number.isFinite(st.m.lp?.v));
     h += g === "P" ? `<details class="grp" ${open ? "open" : ""}><summary>${esc(t("grp." + g))}</summary>${inner}</details>` : `<div class="grp"><h3>${esc(t("grp." + g))}</h3>${inner}</div>`;
@@ -355,7 +365,7 @@ function back() {
 /* ---------- about ---------- */
 function renderAbout() {
   $("aboutBody").innerHTML = `<h2>${esc(t("about.title"))}</h2>${["p1", "p2", "p2b", "p3", "p4", "data"].map((k) => `<p>${esc(t("about." + k))}</p>`).join("")}` +
-    `<p class="note">${esc(t("app.draft"))}</p><p class="note">${esc(t("about.version", { v: VERSION }))} · <a href="https://github.com/fraatti/thermasense">${esc(t("about.source"))}</a></p>`;
+    `<p class="note">${esc(t("about.version", { v: VERSION }))} · <a href="https://github.com/fraatti/thermasense">${esc(t("about.source"))}</a></p>`;
 }
 
 /* ---------- routing and events ---------- */
@@ -375,7 +385,10 @@ function bind() {
     const b = e.target.closest("button,[data-pt]");
     if (!b) return;
     const d = b.dataset;
+    if (d.ph === "clear") { phSel = null; phLock = false; phShow(); return; }
+    if (b.id === "bigBtn") { setBig(!big); return; }
     if (d.fam) { st.fam = { ...famOf(), [d.fam]: !famOf()[d.fam] }; save(); renderAnalysis(); return; }
+    if (d.phases) { st.m.vaiheet = { v: +d.phases, src: "own" }; save(); renderFields(); renderAnalysis(); return; }
     if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderCop(R.cyc); return; }
     if (d.type) {
       st.type = d.type;
@@ -405,15 +418,6 @@ function bind() {
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (el.id === "selRef") { st.ref = el.value; save(); renderAnalysis(); }
-    else if (el.id === "selPreset") {
-      st.preset = el.value;
-      const p = PRESETS.find((x) => x.id === st.preset);
-      if (p?.ref) st.ref = p.ref;
-      if (p?.type && p.type !== st.type) { st.type = p.type; st.ex = ""; }
-      save(); route();
-    }
-    else if (el.id === "inModel") { st.model = el.value.slice(0, 80); save(); }
-    else if (el.id === "selMode") { st.mode = el.value; save(); renderAnalysis(); }
     else if (el.id === "selEx") { if (el.value) { loadExample(el.value); save(); route(); } }
     else if (el.id === "selPU") { st.pUnit = el.value; save(); renderFields(); renderAnalysis(); }
     else if (el.dataset.f) {
@@ -431,13 +435,35 @@ function bind() {
     }
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && (phSel || big)) {
+      if (phSel) { phSel = null; phLock = false; phShow(); } else setBig(false);
+      return;
+    }
     const g = e.target.closest?.("[data-pt]");
     if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); g.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
   });
+  // picking a spot on the chart: hover (mouse) previews, a click or tap locks the pick
+  const svg = $("mainChart");
+  const at = (e) => { const r = svg.getBoundingClientRect(), sc = r.width / (svg.viewBox.baseVal.width || r.width); return { x: (e.clientX - r.left) / sc, y: (e.clientY - r.top) / sc, fresh: true }; };
+  svg.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && !phLock && XY) { phSel = at(e); phShow(); } });
+  svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && !phLock && phSel) { phSel = null; phShow(); } });
+  svg.addEventListener("click", (e) => { if (XY) { phSel = at(e); phLock = true; phShow(); } });
   $("howDlg").addEventListener("click", (e) => { if (e.target === $("howDlg")) $("howDlg").close(); });
   window.addEventListener("hashchange", route);
   let tm;
   new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => { if (!$("v-analysis").hidden && R) renderAnalysis(); }, 120); }).observe($("app"));
+}
+
+function phShow() { if (R?.cyc && XY) explain(XY, R.cyc, P2S, phSel, $("mainChart"), $("phinfo")); }
+/* Enlarged chart: the chart card fills the window until × , the button or Esc. */
+function setBig(on) {
+  big = on;
+  $("chartCard").classList.toggle("big", big);
+  document.body.classList.toggle("noscroll", big);
+  $("bigBtn").textContent = t(big ? "ph.small" : "ph.big");
+  $("bigBtn").setAttribute("aria-pressed", String(big));
+  renderAnalysis();
+  if (big) $("chartCard").scrollTop = 0;
 }
 
 export async function start() {
