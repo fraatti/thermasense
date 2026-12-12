@@ -8,7 +8,7 @@ import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
