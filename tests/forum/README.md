@@ -71,7 +71,7 @@ Dev-joukon säännöt on johdettu osin samoista ketjuista (esim. S2 ← C13, S7 
 
 | Korjaus | Vaikutus | Nojaa |
 |---|---|---|
-| ΔT:t ja kuumakaasu arvioidaan, vaikka kiertoa ei voi sijoittaa | reported: C05, C23, H01 top-1; C10, C26 top-3 | yleinen logiikka |
+| ΔT:t ja kuumakaasu arvioidaan, vaikka kiertoa ei voi sijoittaa | reported: C05, H01 top-1; C10 top-3 | yleinen logiikka |
 | Suuri tulistus + normaali alijäähtyminen → paisari, ei vaje | C02 top-1 | Sporlan 10-143 (oppikirja) |
 | Matala kuumakaasu: tulvimisen lisäksi paisari kiinni ja anturi ehdokkaina. Yhdistelmä matala kuumakaasu + keruu-ΔT ≈ 0 → massavirta loppunut | C09 top-1, C27 top-3 | **foorumi (S4, C09, A01), ylisovitusriski** |
 | Uskottavuusvaroitukset liuos sisään > 15 °C, liuos-ΔT > 12 K, lämmitys-ΔT > 20 K: pyytävät vertailumittauksen ja nostavat anturin ehdokkaaksi | A05, A10, H02 merkitään; H02 top-3 | foorumin tarkistuslista; **rajat osin tapauksista** |
@@ -80,12 +80,14 @@ Dev-joukon säännöt on johdettu osin samoista ketjuista (esim. S2 ← C13, S7 
 
 | Joukko | Polku | 0.1.0 top-1/top-3 | 0.1.1 top-1/top-3 |
 |---|---|---|---|
-| dev (23) | reported | 1 / 1 | 3 / 5 |
+| dev (23) | reported | 1 / 1 | 2 / 3 |
 | dev (23) | completed | 5 / 9 | 7 / 10 |
 | dev (21) | oirehaku | 11 / 17 | 12 / 18 |
 | holdout + semi (4) | reported | 0 / 1 | 1 / 2 |
 | holdout + semi (4) | completed | 2 / 3 | 2 / 4 |
 | anturiviat (13) | merkitty | 8 | 11 (A04-kontrolli edelleen ei-merkitty) |
+
+PR #1:n katselmointi nosti kuumakaasun absoluuttisen rajan 115 °C:sta 125 °C:een (Copeland ZH, IVT-häly). Siksi pelkkä 120 °C:n lukema (C23, C26) ei enää laukaise sääntöä ilman menovettä. Lämpöässä katkaisee jo 120 °C:ssa, joten raja voisi olla merkkikohtainen.
 
 Ei korjattu, ehdotuksia:
 - **Kompressori vs. vaje**: lisää kenttä kompressorin virralle tai tehon nousulle ja vie kuumakaasupuu kysymykseen "onko virta tai taajuus noussut" (cop3). Ilman tätä C10, C11 ja C26 jäävät korkeintaan top-3:een.

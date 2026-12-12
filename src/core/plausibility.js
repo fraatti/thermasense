@@ -41,17 +41,20 @@ export function checkPlausibility(m, ctx, cyc) {
   }
   if (cyc) {
     const th = cyc.th;
+    // a cross-check against a reading that is itself already flagged proves nothing about the other one
+    const bad = new Set(out.filter((x) => x.level === "fault").flatMap((x) => x.fields));
+    const ok = (k) => r.has(k) && !bad.has(k);
     // pressure transmitters (ViCare card _sensorFaultAt, margins from a week of a healthy unit)
     if (r.has("hp")) {
-      if (r.has("meno") && cyc.tcM < r.v("meno") - 3) add("hp_below_supply", "fault", ["hp"], { a: cyc.tcM, b: r.v("meno") });
-      else if (r.has("neste") && cyc.tcB < r.v("neste") - 4) add("hp_below_liquid", "fault", ["hp"], { a: cyc.tcB, b: r.v("neste") });
-      else if (r.has("td") && r.v("td") < cyc.tc - 4) add("hp_above_hot", "fault", ["hp"], { a: cyc.tc, b: r.v("td") });
+      if (ok("meno") && cyc.tcM < r.v("meno") - 3) add("hp_below_supply", "fault", ["hp"], { a: cyc.tcM, b: r.v("meno") });
+      else if (ok("neste") && cyc.tcB < r.v("neste") - 4) add("hp_below_liquid", "fault", ["hp"], { a: cyc.tcB, b: r.v("neste") });
+      else if (ok("td") && r.v("td") < cyc.tc - 4) add("hp_above_hot", "fault", ["hp"], { a: cyc.tc, b: r.v("td") });
       if (r.v("hp") > th.pCrit * 1.1) add("p_scale", "fault", ["hp"], { p: r.v("hp") });
     }
     if (r.has("lp")) {
-      const src = ctx.type === "MLP" ? Math.max(...["lin", "lout"].filter(r.has).map(r.v)) : r.v("ulko");
+      const src = ctx.type === "MLP" ? Math.max(...["lin", "lout"].filter(ok).map(r.v)) : ok("ulko") ? r.v("ulko") : NaN;
       if (Number.isFinite(src) && cyc.t0 > src + (ctx.type === "MLP" ? 3 : 4)) add("lp_above_source", "fault", ["lp"], { a: cyc.t0, b: src });
-      else if (r.has("imu") && r.v("imu") < cyc.t0 - 4) add("lp_above_suction", "fault", ["lp"], { a: cyc.t0, b: r.v("imu") });
+      else if (ok("imu") && r.v("imu") < cyc.t0 - 4) add("lp_above_suction", "fault", ["lp"], { a: cyc.t0, b: r.v("imu") });
     }
     // an evaporator tube reading warmer than the heat source cannot be a boiling temperature
     if (cyc.lo.how === "hoyr") {

@@ -67,3 +67,32 @@ test("a suspect sensor is left out of the diagnosis", () => {
   assert.equal(r.causes[0].id, "sensor");
   assert.ok(!r.fired.some((x) => x.f === "dtw"));
 });
+
+test("discharge limits follow the refrigerant: a normal R32 unit is not called undercharged (review)", () => {
+  const r = analyse(TH.R32, { meno: S(45), paluu: S(40), ulko: S(-5), td: S(90), imu: S(-6) }, { type: "VILP" });
+  assert.ok(!r.causes.some((c) => c.id === "undercharge"), JSON.stringify(r.causes));
+  // the reference itself: R32 well above R407C, R290 below
+  const ref = (k) => analyse(TH[k], { meno: S(40), paluu: S(34), ulko: S(0) }, { type: "VILP" }).cyc.f.dshRef;
+  assert.ok(ref("R32") > ref("R407C") + 20 && ref("R290") < ref("R407C"));
+});
+
+test("extreme pressure ratio without a discharge reading still gives a finite cycle (review)", () => {
+  for (const k of REFRIGERANTS) {
+    const r = analyse(TH[k], { meno: S(45), paluu: S(40), ulko: S(-30), imu: S(15) }, { type: "VILP" });
+    assert.ok(r.cyc.pts.every((p) => Number.isFinite(p.h) && Number.isFinite(p.p)), k);
+  }
+});
+
+test("a loose discharge sensor does not take a good pressure transmitter with it (review, A01)", () => {
+  const th = TH.R407C, m = { meno: S(45), paluu: S(39), td: S(41.6), hp: S(th.pMid(48)), lout: S(0), lin: S(3) };
+  const r = analyse(th, m, { type: "MLP" });
+  assert.ok(r.suspects.has("td"));
+  assert.ok(!r.suspects.has("hp"), [...r.suspects].join());
+});
+
+test("COP efficiency far below 0.3 counts fully (review)", () => {
+  const m = { meno: S(35), paluu: S(30), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(2), virtaus: S(10), teho: S(3) };
+  const r = analyse(TH.R407C, m, { type: "MLP" });
+  const f = r.fired.find((x) => x.id === "eta_low");
+  assert.ok(f && f.s >= 0.6, JSON.stringify(f));
+});

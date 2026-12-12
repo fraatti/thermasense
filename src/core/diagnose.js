@@ -30,11 +30,16 @@ export const CAUSES = {
 
 /** Rule table. dir: "above" | "below" the limit. Weights per cause. src: where the rule comes from. */
 export const RULES = [
-  { id: "dsh_high", f: "dsh", dir: "above", lim: 40, w: { undercharge: 2, txv_starved: 1, compressor: 0.7 }, src: "S1, vianhaku 2" },
+  // Discharge superheat against the reference of a healthy cycle of this refrigerant in these conditions
+  // (compression 65 %, SH 5 K): R32 runs some 30 K hotter than R407C, R290/R134a/R454C about 10 K cooler.
+  // The upper limit never goes below S1's 40 K (Thermia R407C). The reference is pessimistic for units that
+  // cool the compressor (injection, EEV), so the lower limit stays at 15 K and only drops for the cool fluids.
+  { id: "dsh_high", f: "dsh", dir: "above", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(40, f.dshRef + 5) : 40), w: { undercharge: 2, txv_starved: 1, compressor: 0.7 }, src: "S1, vianhaku 2" },
   // low hot gas: liquid reaching the compressor, but also almost no mass flow (valve stuck shut, S4, forum C09/C27)
   // or a loose sensor (A01, A03); the plausibility view asks for a surface reading
-  { id: "dsh_low", f: "dsh", dir: "below", lim: 15, w: { txv_flood: 1.5, txv_starved: 0.8, sensor: 0.8 }, src: "vianhaku 2, S4, A01" },
-  { id: "td_high", f: "td", dir: "above", lim: 115, w: { undercharge: 1, compressor: 0.5, heat_flow: 0.5 }, src: "S6" },
+  { id: "dsh_low", f: "dsh", dir: "below", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(8, Math.min(15, f.dshRef - 15)) : 15), w: { txv_flood: 1.5, txv_starved: 0.8, sensor: 0.8 }, src: "vianhaku 2, S4, A01" },
+  // compressor limit (Copeland ZH 130–140 °C, IVT alarm 125 °C) rather than one make's observation
+  { id: "td_high", f: "td", dir: "above", lim: 125, w: { undercharge: 1, compressor: 0.5, heat_flow: 0.5 }, src: "S6, Copeland ZH" },
   { id: "sh_high", f: "sh", dir: "above", lim: 10, w: { undercharge: 1.5, txv_starved: 1.5, liquid_restriction: 0.5 }, src: "vianhaku 2, Sporlan 10-143" },
   { id: "sh_low", f: "sh", dir: "below", lim: 2.5, w: { txv_flood: 2.5 }, src: "vianhaku 2, S21" },
   { id: "sc_low", f: "sc", dir: "below", lim: 2, w: { undercharge: 2.5 }, src: "vianhaku 2" },
@@ -70,11 +75,15 @@ export const COMBOS = [
 /** Plausibility warnings that ask for a check reading: they make a sensor fault a candidate. */
 export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme"];
 
-function evalRule(rule, x, unc, est) {
-  if (!Number.isFinite(x)) return 0;
-  const over = rule.dir === "above" ? x - rule.lim : rule.lim - x;
+/** Smallest margin that counts as clearly past a limit, in the feature's own unit. */
+const MIN_MARGIN = { eta: 0.02, pr: 0.2 };
+export const limitOf = (rule, f) => (typeof rule.lim === "function" ? rule.lim(f) : rule.lim);
+
+function evalRule(rule, lim, x, unc, est) {
+  if (!Number.isFinite(x) || !Number.isFinite(lim)) return 0;
+  const over = rule.dir === "above" ? x - lim : lim - x;
   if (over <= 0) return 0;
-  const s = over > Math.max(unc, 0.5) ? 1 : 0.5;
+  const s = over > Math.max(unc, MIN_MARGIN[rule.f] ?? 0.5) ? 1 : 0.5;
   return est ? s * 0.6 : s;
 }
 
@@ -96,9 +105,10 @@ export function analyse(th, m, ctx) {
   const score = {};
   const fired = [];
   for (const rule of RULES) {
-    const s = evalRule(rule, f[rule.f], u[rule.f] ?? 0, est[rule.f]);
+    const lim = limitOf(rule, f);
+    const s = evalRule(rule, lim, f[rule.f], u[rule.f] ?? 0, est[rule.f]);
     if (!s) continue;
-    fired.push({ id: rule.id, f: rule.f, x: f[rule.f], lim: rule.lim, s, est: !!est[rule.f], src: rule.src });
+    fired.push({ id: rule.id, f: rule.f, x: f[rule.f], lim, ref: f.dshRef, s, est: !!est[rule.f], src: rule.src });
     for (const [c, w] of Object.entries(rule.w)) score[c] = (score[c] || 0) + w * s;
   }
   const ids = new Set(fired.map((x) => x.id));

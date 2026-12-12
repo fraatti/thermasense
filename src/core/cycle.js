@@ -50,6 +50,22 @@ function lowSide(th, r, ctx, h3) {
   return null;
 }
 
+/** Discharge enthalpy after compression with APPROACH.etaIs from (p1, T1) to p2. When the isentropic end
+ *  lies beyond the superheat table (very high pressure ratio) it is extrapolated from the last two columns. */
+export function predictH2(th, p1, p2, T1) {
+  const h1 = th.hVap(p1, T1), s1 = th.sVap(p1, T1);
+  if (!fin(h1) || !fin(s1)) return NaN;
+  const iso = th.isentropicTo(p2, s1);
+  let h2s = iso ? iso.h : NaN;
+  if (!fin(h2s)) {
+    const sh = th.d.sh, n = sh.length, td = th.tDew(p2);
+    const sa = th.sVap(p2, td + sh[n - 2]), sb = th.sVap(p2, td + sh[n - 1]);
+    const ha = th.hVap(p2, td + sh[n - 2]), hb = th.hVap(p2, td + sh[n - 1]);
+    if (sb > sa) h2s = hb + ((hb - ha) * (s1 - sb)) / (sb - sa);
+  }
+  return fin(h2s) ? h1 + (h2s - h1) / APPROACH.etaIs : NaN;
+}
+
 /** Temperature differences that need no refrigerant state: heating, brine, outdoor air and indoor air ΔT.
  *  Used by the cycle and on their own when the cycle cannot be placed. */
 export function directFeatures(m) {
@@ -77,12 +93,16 @@ export function analyseCycle(th, m, ctx) {
   const sucEst = !r.has("imu");
   const T1 = sucEst ? t0 + APPROACH.sh : r.v("imu");
   const h1 = th.hVap(p1, T1), s1 = th.sVap(p1, T1);
-  const iso = th.isentropicTo(p2, s1);
-  const h2pred = iso ? h1 + (iso.h - h1) / APPROACH.etaIs : NaN;
+  const h2pred = predictH2(th, p1, p2, T1);
   const T2pred = fin(h2pred) ? th.stateAt(p2, h2pred).T : NaN;
+  // reference discharge superheat of a healthy cycle in these conditions (SH 5 K): the limits for the
+  // discharge rules depend on the refrigerant (R32 runs some 25 K hotter than R407C, R290 cooler)
+  const h2ref = predictH2(th, p1, p2, t0 + APPROACH.sh);
+  const dshRef = fin(h2ref) ? th.stateAt(p2, h2ref).T - tc : NaN;
   const tdEst = !r.has("td");
   const T2 = tdEst ? T2pred : r.v("td");
-  const h2 = tdEst ? h2pred : th.hVap(p2, T2);
+  // without a reading and beyond the tables the discharge point stays at the dew line (drawn dashed)
+  const h2 = tdEst ? (fin(h2pred) ? h2pred : th.hVapP(p2)) : th.hVap(p2, T2);
 
   const f = {}, u = {}, est = {};
   const put = (k, val, unc, e) => { if (fin(val)) { f[k] = val; u[k] = unc; est[k] = !!e; } };
@@ -100,6 +120,7 @@ export function analyseCycle(th, m, ctx) {
   if (!lo.est && ctx.type !== "MLP" && r.has("ulko")) put("apprAir", r.v("ulko") - t0M, hyp(lo.u, r.u("ulko")), false);
   if (r.has("lin") && !sucEst) put("sucMinusBrine", T1 - r.v("lin"), hyp(r.u("imu"), r.u("lin")), false);
   put("pr", p2 / p1, 0, lo.est || hi.est);
+  put("dshRef", dshRef, 0, lo.est || hi.est);
   const carnot = (tcM + 273.15) / (tcM - t0M);
   put("carnot", carnot, 0, lo.est || hi.est);
   if (fin(h2) && h2 > h1) put("copCycle", (h2 - h3) / (h2 - h1), 0, lo.est || hi.est || tdEst);
@@ -135,8 +156,8 @@ export function expectedCycle(th, m, ctx) {
   else if (r.has("ulko")) tE = r.v("ulko") - APPROACH.evapAir;
   if (!fin(tcM) || !fin(tE)) return null;
   const p2 = th.pMid(tcM), p1 = th.pMid(tE), t0 = th.tDew(p1);
-  const T1 = t0 + APPROACH.sh, h1 = th.hVap(p1, T1), iso = th.isentropicTo(p2, th.sVap(p1, T1));
-  if (!iso) return null;
-  const h2 = h1 + (iso.h - h1) / APPROACH.etaIs, h3 = th.hLiq(th.tBub(p2) - APPROACH.sc);
+  const T1 = t0 + APPROACH.sh, h1 = th.hVap(p1, T1), h2 = predictH2(th, p1, p2, T1);
+  if (!fin(h2)) return null;
+  const h3 = th.hLiq(th.tBub(p2) - APPROACH.sc);
   return [{ h: h1, p: p1 }, { h: h2, p: p2 }, { h: h3, p: p2 }, { h: h3, p: p1 }];
 }
