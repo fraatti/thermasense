@@ -1,0 +1,135 @@
+/* Refrigerant cycle from whatever measurements are available.
+ *
+ * Pressures are optional. When they are missing the evaporating and condensing temperatures are taken
+ * from a two-phase tube temperature (accurate to about 1 K) or estimated from the water, brine or air
+ * side with a typical approach (about 3 K uncertainty), as in research notes section 3.1
+ * (Li & Braun virtual sensors; manufacturers' approach values).
+ *
+ * Inputs: m = { field: { v: number, src: "sensor" | "own" } } with temperatures in °C, pressures in bar
+ * absolute, power in kW, flow in l/min. ctx = { type: "MLP" | "VILP" | "ILP", mode: "heat" | "dhw" }.
+ * Every derived value carries an uncertainty u in K and the flag est when it rests on an estimate.
+ */
+
+/** Uncertainty of one temperature reading, K: a fixed sensor vs. an own surface measurement. */
+export const READ_U = { sensor: 0.7, own: 1.0 };
+/** Typical approaches, K, and their uncertainty (research notes 3.1). */
+export const APPROACH = {
+  condSupply: 3, condSupplyU: 3, // levylauhdutin: Tc ≈ menovesi + 2…5 K
+  evapBrine: 4, evapBrineU: 3, // liuoshöyrystin: Te ≈ liuos ulos − 2…5 K
+  evapAir: 8, evapAirU: 3, // ilmahöyrystin: Te ≈ ulkoilma − 6…12 K
+  condRoom: 20, condRoomU: 5, // ILP sisäyksikkö: Tc ≈ huoneilma + 15…25 K
+  sh: 5, sc: 3, etaIs: 0.65,
+};
+export const CP_WATER = 4.18; // kJ/(kg K), density taken as 1 kg/l
+
+const fin = Number.isFinite;
+const hyp = (...a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0));
+
+export function reader(m) {
+  const has = (k) => !!m[k] && fin(m[k].v);
+  const v = (k) => (has(k) ? m[k].v : NaN);
+  const u = (k) => (has(k) ? READ_U[m[k].src] ?? 1 : NaN);
+  return { has, v, u };
+}
+
+/** High side: condensing pressure p2 and how it was found. */
+function highSide(th, r, ctx) {
+  if (r.has("hp")) return { p: r.v("hp"), how: "hp", u: 0.5, est: false };
+  if (r.has("lauh")) return { p: th.pMid(r.v("lauh")), how: "lauh", u: r.u("lauh"), est: false };
+  if (r.has("meno")) return { p: th.pMid(r.v("meno") + APPROACH.condSupply), how: "meno", u: APPROACH.condSupplyU, est: true };
+  if (r.has("huone") && ctx.type === "ILP") return { p: th.pMid(r.v("huone") + APPROACH.condRoom), how: "huone", u: APPROACH.condRoomU, est: true };
+  return null;
+}
+
+/** Low side: evaporating pressure p1. h3 is needed to turn an evaporator inlet temperature into a pressure. */
+function lowSide(th, r, ctx, h3) {
+  if (r.has("lp")) return { p: r.v("lp"), how: "lp", u: 0.5, est: false };
+  if (r.has("hoyr")) return { p: th.pFromEvapIn(r.v("hoyr"), h3), how: "hoyr", u: r.u("hoyr"), est: false };
+  if (ctx.type === "MLP" && r.has("lout")) return { p: th.pMid(r.v("lout") - APPROACH.evapBrine), how: "lout", u: APPROACH.evapBrineU, est: true };
+  if (ctx.type !== "MLP" && r.has("ulko")) return { p: th.pMid(r.v("ulko") - APPROACH.evapAir), how: "ulko", u: APPROACH.evapAirU, est: true };
+  return null;
+}
+
+/** Full analysis of the cycle. Returns null when neither side can be placed. */
+export function analyseCycle(th, m, ctx) {
+  const r = reader(m);
+  const hi = highSide(th, r, ctx);
+  if (!hi) return null;
+  const p2 = hi.p, tc = th.tDew(p2), tcB = th.tBub(p2), tcM = (tc + tcB) / 2;
+  const liqEst = !r.has("neste");
+  const T3 = liqEst ? tcB - APPROACH.sc : r.v("neste");
+  const h3 = th.hLiq(T3);
+  const lo = lowSide(th, r, ctx, h3);
+  if (!lo) return null;
+  const p1 = lo.p, t0 = th.tDew(p1);
+  const T4 = th.tEvapIn(p1, h3);
+  const t0M = (T4 + t0) / 2; // a blend boils from T4 up to the dew point
+  const sucEst = !r.has("imu");
+  const T1 = sucEst ? t0 + APPROACH.sh : r.v("imu");
+  const h1 = th.hVap(p1, T1), s1 = th.sVap(p1, T1);
+  const iso = th.isentropicTo(p2, s1);
+  const h2pred = iso ? h1 + (iso.h - h1) / APPROACH.etaIs : NaN;
+  const T2pred = fin(h2pred) ? th.stateAt(p2, h2pred).T : NaN;
+  const tdEst = !r.has("td");
+  const T2 = tdEst ? T2pred : r.v("td");
+  const h2 = tdEst ? h2pred : th.hVap(p2, T2);
+
+  const f = {}, u = {}, est = {};
+  const put = (k, val, unc, e) => { if (fin(val)) { f[k] = val; u[k] = unc; est[k] = !!e; } };
+  put("te", t0, lo.u, lo.est);
+  put("tc", tcM, hi.u, hi.est);
+  if (!sucEst) put("sh", T1 - t0, hyp(lo.u, r.u("imu")), lo.est);
+  if (!liqEst) put("sc", tcB - T3, hyp(hi.u, r.u("neste")), hi.est);
+  if (!tdEst) put("dsh", T2 - tc, hyp(hi.u, r.u("td")), hi.est);
+  if (!tdEst && !sucEst && fin(T2pred)) put("tdRes", T2 - T2pred, hyp(hi.u, lo.u, r.u("td"), 4), hi.est || lo.est);
+  const diff = (a, b) => (r.has(a) && r.has(b) ? [r.v(a) - r.v(b), hyp(r.u(a), r.u(b))] : null);
+  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dta", "ulko", "ulkoout"], ["dti", "puhallus", "huone"]]) {
+    const d = diff(a, b);
+    if (d) put(k, d[0], d[1], false);
+  }
+  // approaches are only meaningful when the refrigerant side was measured, not estimated from the water
+  if (!hi.est && r.has("meno")) put("apprCond", tcM - r.v("meno"), hyp(hi.u, r.u("meno")), false);
+  if (!lo.est && ctx.type === "MLP" && r.has("lout")) put("apprEvap", r.v("lout") - t0M, hyp(lo.u, r.u("lout")), false);
+  if (!lo.est && ctx.type !== "MLP" && r.has("ulko")) put("apprAir", r.v("ulko") - t0M, hyp(lo.u, r.u("ulko")), false);
+  if (r.has("lin") && !sucEst) put("sucMinusBrine", T1 - r.v("lin"), hyp(r.u("imu"), r.u("lin")), false);
+  put("pr", p2 / p1, 0, lo.est || hi.est);
+  const carnot = (tcM + 273.15) / (tcM - t0M);
+  put("carnot", carnot, 0, lo.est || hi.est);
+  if (fin(h2) && h2 > h1) put("copCycle", (h2 - h3) / (h2 - h1), 0, lo.est || hi.est || tdEst);
+  if (fin(f.dtw) && r.has("virtaus")) {
+    const q = (r.v("virtaus") / 60) * CP_WATER * f.dtw;
+    put("q", q, 0, false);
+    if (r.has("teho") && r.v("teho") > 0) {
+      put("cop", q / r.v("teho"), 0, false);
+      put("eta", q / r.v("teho") / carnot, 0, lo.est || hi.est);
+    }
+  }
+
+  const pts = [
+    { n: 1, h: h1, p: p1, T: T1, field: "imu", est: sucEst || lo.est },
+    { n: 2, h: h2, p: p2, T: T2, field: "td", est: tdEst || hi.est },
+    { n: 3, h: h3, p: p2, T: T3, field: "neste", est: liqEst || hi.est },
+    { n: 4, h: h3, p: p1, T: T4, field: "hoyr", est: lo.est },
+  ];
+  return { th, p1, p2, t0, t0M, T4, tc, tcB, tcM, lo, hi, pts, f, u, est, T2pred };
+}
+
+/** Expected healthy cycle in the same conditions (approach values, SH 5 K, SC 3 K, compression 65 %).
+ *  Drawn behind the measured cycle as a reference. */
+export function expectedCycle(th, m, ctx) {
+  const r = reader(m);
+  let tcM;
+  if (r.has("paluu")) tcM = r.v("paluu") + 7 + APPROACH.condSupply; // design heating ΔT about 7 K
+  else if (r.has("meno")) tcM = r.v("meno") + APPROACH.condSupply;
+  else if (r.has("huone")) tcM = r.v("huone") + APPROACH.condRoom;
+  let tE;
+  if (ctx.type === "MLP" && r.has("lin")) tE = r.v("lin") - 3 - APPROACH.evapBrine;
+  else if (ctx.type === "MLP" && r.has("lout")) tE = r.v("lout") - APPROACH.evapBrine;
+  else if (r.has("ulko")) tE = r.v("ulko") - APPROACH.evapAir;
+  if (!fin(tcM) || !fin(tE)) return null;
+  const p2 = th.pMid(tcM), p1 = th.pMid(tE), t0 = th.tDew(p1);
+  const T1 = t0 + APPROACH.sh, h1 = th.hVap(p1, T1), iso = th.isentropicTo(p2, th.sVap(p1, T1));
+  if (!iso) return null;
+  const h2 = h1 + (iso.h - h1) / APPROACH.etaIs, h3 = th.hLiq(th.tBub(p2) - APPROACH.sc);
+  return [{ h: h1, p: p1 }, { h: h2, p: p2 }, { h: h3, p: p2 }, { h: h3, p: p1 }];
+}
