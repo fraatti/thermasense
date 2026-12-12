@@ -57,7 +57,7 @@ export function runAnalysis(c, mode) {
   const ctx = { type: c.type || "MLP", mode: "heat" };
   const r = analyse(TH[c.ref], m, ctx);
   const ranked = r.causes.map((x) => x.id);
-  const status = !r.cyc0 ? "no_cycle" : ranked.length ? "diagnosis" : "healthy";
+  const status = ranked.length ? "diagnosis" : r.cyc0 ? "healthy" : "no_cycle";
   return {
     status, ranked, filled, m,
     shares: r.causes.map((x) => [x.id, +x.share.toFixed(2)]),
