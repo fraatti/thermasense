@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.3.2";
+export const VERSION = "0.3.3";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -120,8 +120,11 @@ function renderAnalysis() {
     // end of ideal (isentropic) compression from point 1 to the condensing pressure
     const iso = th.isentropicTo(c.p2, th.sVap(c.p1, c.pts[0].T));
     P2S = iso && Number.isFinite(iso.h) ? { h: iso.h, p: c.p2, T: iso.T } : null;
-    const bigH = big ? Math.max(320, window.innerHeight - $("chartWrap").getBoundingClientRect().top - 24) : 0;
-    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel, p2s: P2S, H: bigH });
+    // the chart, the explanation box and the hint below it fit the window together
+    const below = $("phinfo").offsetHeight + $("chartHint").offsetHeight + 28;
+    const bars = big ? 0 : document.querySelector(".top").offsetHeight + (getComputedStyle(document.querySelector(".bnav")).display === "none" ? 0 : document.querySelector(".bnav").offsetHeight);
+    const room = window.innerHeight - bars - below - (big ? $("chartWrap").getBoundingClientRect().top + $("chartCard").scrollTop : 8);
+    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel, p2s: P2S, H: big ? Math.max(300, room) : 0, maxH: Math.max(300, room) });
     explain(XY, c, P2S, phSel, svg, $("phinfo"));
     $("phtab").innerHTML = pointTable(c, P2S);
     $("famChips").innerHTML = FAMS.map((k) => `<button type="button" class="chip f-${k}${fam[k] ? " on" : ""}" data-fam="${k}" aria-pressed="${!!fam[k]}">${esc(t("chart.fam_" + k))}</button>`).join("");

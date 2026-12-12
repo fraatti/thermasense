@@ -21,7 +21,7 @@ const num = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace("-", "−")
  *       levels: [{T, cls: "src"|"snk", name}], interactive, sel, compact, id } -> { X, Y } coordinate functions. */
 export function drawPH(svg, o) {
   const W = svg.clientWidth || 600, compact = o.compact || W < 520;
-  const H = o.H ? Math.round(o.H) : Math.round(W < 600 ? Math.max(300, W * 0.95) : Math.max(260, Math.min(W * 0.66, 540)));
+  const H = o.H ? Math.round(o.H) : Math.round(Math.min(o.maxH || Infinity, W < 600 ? Math.max(300, W * 0.95) : Math.max(260, Math.min(W * 0.66, 540))));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("height", H);
   const th = o.th, d = th.d, cyc = o.cycle, gh = [...(o.ghost || [])];
