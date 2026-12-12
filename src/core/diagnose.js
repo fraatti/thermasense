@@ -204,7 +204,7 @@ function featureDeps(cyc) {
   return {
     dsh: ["td", ...H], td: ["td"], sh: ["imu", ...L], sc: ["neste", ...H], tdRes: ["td", "imu", ...H, ...L],
     dtw: ["meno", "paluu"], dtb: ["lin", "lout"], dta: ["ulko", "ulkoout"], dti: ["puhallus", "huone"],
-    sucMinusBrine: ["imu", "lin"], eta: ["virtaus", "teho", "meno", "paluu", ...H, ...L],
+    sucMinusBrine: ["imu", "lin"], eta: ["virtaus", "teho", "meno", "paluu", ...(cyc?.copBasis?.fluid ? ["lin", "ulko", "puhallus"] : [...H, ...L])],
     apprCond: ["meno", ...H], apprEvap: ["lout", ...L], apprAir: ["ulko", ...L],
   };
 }

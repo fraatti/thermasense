@@ -172,3 +172,18 @@ test("standstill offset corrects the running pair, and a heat balance mismatch i
   const ok = analyse(TH.R407C, { ...m, s_meno: undefined, s_paluu: undefined, paluu: S(28), virtaus: S(20), lvirtaus: S(40), teho: S(2.2) }, { type: "MLP" });
   assert.ok(!ok.checks.some((c) => c.id === "energy_balance"), JSON.stringify(ok.cyc.f.ebal));
 });
+
+test("expected COP as in the HA card: 0.5 × supply–source Carnot, else 0.6 × refrigerant Carnot", () => {
+  const m = { meno: S(35), paluu: S(28.5), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(4), hoyr: S(-6) };
+  const a = analyseCycle(TH.R407C, m, { type: "MLP", mode: "heat" });
+  assert.ok(a.copBasis.fluid);
+  assert.ok(Math.abs(a.f.carnot - 308.15 / 32) < 1e-9);
+  assert.ok(Math.abs(a.f.copExp - 0.5 * a.f.carnot) < 1e-9);
+  const { lin, ...noSrc } = m;
+  const b = analyseCycle(TH.R407C, noSrc, { type: "MLP", mode: "heat" });
+  assert.ok(!b.copBasis.fluid);
+  assert.ok(Math.abs(b.f.carnot - (b.tcM + 273.15) / (b.tcM - b.t0M)) < 1e-9);
+  assert.ok(Math.abs(b.f.copExp - 0.6 * b.f.carnot) < 1e-9);
+  // the evaporator approach is taken from the dew point, as in the card
+  assert.ok(Math.abs(a.f.apprEvap - (0 - a.t0)) < 1e-9);
+});

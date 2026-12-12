@@ -60,6 +60,11 @@ a{color:var(--acc)}
 .fig.ok{background:var(--okbg);border-color:transparent}.fig.ok b{color:var(--ok)}
 .fig.warn{background:var(--warnbg);border-color:transparent}.fig.warn b{color:var(--warn)}
 .fig.bad{background:var(--badbg);border-color:transparent}.fig.bad b{color:var(--bad)}
+button.fig{font:inherit;text-align:left;color:inherit;cursor:pointer}
+button.fig.open{outline:2px solid var(--acc);outline-offset:1px}
+#cops .figs{margin-top:10px}
+.copinfo{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--panel2);font-size:14px;line-height:1.45}
+.copinfo code{font-size:13px;color:var(--mut);white-space:normal}
 .fig.est b::after{content:" ~";font-weight:500;opacity:.7}
 .fgrid{display:grid;gap:0 28px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .grp{margin-top:6px}

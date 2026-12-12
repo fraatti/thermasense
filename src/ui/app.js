@@ -92,6 +92,7 @@ function renderAnalysis() {
     $("chartEmpty").hidden = false;
     $("pop").hidden = true;
     $("figs").innerHTML = "";
+    $("cops").innerHTML = "";
   } else {
     $("chartEmpty").hidden = true;
     const ann = [];
@@ -116,7 +117,44 @@ function renderFigs(c) {
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
     fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dta", f.dta, "K") + fig("dti", f.dti, "K", 0) +
-    fig("q", f.q, "kW") + fig("cop", f.cop, "", 2) + fig("eta", f.eta, "", 2) + fig("pr", f.pr, "", 1);
+    fig("q", f.q, "kW") + fig("pr", f.pr, "", 1);
+  renderCop(c);
+}
+
+/* COP chips: Carnot, expected, cycle and measured COP. A tap shows what the value is and its calculation
+ * (also as a tooltip), the same explanations as the HA card. */
+let copOpen = null;
+function copInfo(c) {
+  const f = c.f, b = c.copBasis || {}, out = {};
+  const n = (v, d = 1) => fmt(v, d);
+  if (Number.isFinite(f.carnot)) {
+    const names = b.fluid ? `${fieldName(st.type === "ILP" ? "puhallus" : "meno")} ${n(b.hi)} °C, ${fieldName(st.type === "MLP" ? "lin" : "ulko")} ${n(b.lo)} °C`
+      : `Tc ${n(b.hi)} °C, Te ${n(b.lo)} °C`;
+    out.carnot = { v: f.carnot, msg: t(b.fluid ? "figx.carnot" : "figx.carnotRef"), calc: `(${n(b.hi)} + ${n(273.15, 2)}) / (${n(b.hi)} − ${n(b.lo)}) = ${n(f.carnot)} · ${names}` };
+    out.copExp = { v: f.copExp, msg: t(b.fluid ? "figx.copExp" : "figx.copExpRef"), calc: `${n(f.carnot)} × ${n(b.fac)} = ${n(f.copExp)}` };
+  }
+  if (Number.isFinite(f.copCycle)) {
+    const [h1, h2, h3] = [c.pts[0].h, c.pts[1].h, c.pts[2].h];
+    out.copCycle = { v: f.copCycle, msg: t("figx.copCycle"), calc: `(h2 − h3) / (h2 − h1) = (${n(h2, 0)} − ${n(h3, 0)}) / (${n(h2, 0)} − ${n(h1, 0)}) = ${n(f.copCycle)}` };
+  }
+  if (Number.isFinite(f.cop)) out.cop = { v: f.cop, msg: t("figx.cop"), calc: `${n(f.q)} kW / ${n(f.q / f.cop, 2)} kW = ${n(f.cop)}` };
+  if (Number.isFinite(f.eta)) out.eta = { v: f.eta, msg: t("figx.eta"), calc: `${n(f.cop)} / ${n(f.copExp)} × ${n(0.5)} = ${n(f.eta, 2)}` };
+  if (Number.isFinite(f.pr)) out.pr = { v: f.pr, msg: t("figx.pr"), calc: `${n(c.p2, 1)} bar / ${n(c.p1, 2)} bar = ${n(f.pr, 2)}` };
+  return out;
+}
+function renderCop(c) {
+  const info = copInfo(c), e = c.est, f = c.f;
+  const keys = ["carnot", "copExp", "copCycle", "cop", "eta"].filter((k) => info[k]);
+  if (!keys.length) { $("cops").innerHTML = ""; return; }
+  if (copOpen && !info[copOpen]) copOpen = null;
+  const chip = (k) => {
+    const x = info[k], d = k === "eta" ? 2 : 1;
+    return `<button type="button" class="fig cop ${stat(k, x.v, f)} ${e[k] ? "est" : ""} ${copOpen === k ? "open" : ""}" data-cop="${k}" aria-expanded="${copOpen === k}" title="${esc(x.msg + "\n" + x.calc)}"><b>${fmt(x.v, d)}</b><span>${esc(t("fig." + k))}</span></button>`;
+  };
+  const o = copOpen && info[copOpen];
+  $("cops").innerHTML = `<div class="figs">${keys.map(chip).join("")}</div>` +
+    (o ? `<p class="copinfo"><b>${esc(t("fig." + copOpen))}:</b> ${esc(o.msg)}<br><code>${esc(o.calc)}</code></p>` : "") +
+    (info.copCycle ? `<p class="note">${esc(t("figx.note"))}</p>` : "");
 }
 
 const fieldName = (id) => (tr("field." + id) || [id])[0];
@@ -324,6 +362,7 @@ function bind() {
     const b = e.target.closest("button,[data-pt]");
     if (!b) return;
     const d = b.dataset;
+    if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderCop(R.cyc); return; }
     if (d.type) {
       st.type = d.type;
       // an example is swapped for the same example of the new type; own values are kept (coreInput
