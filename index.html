@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ThermaSense</title>
+<meta name="description" content="Lämpöpumpun vianmääritys log p-h -kaaviolla, myös ilman painemittauksia. Heat pump fault finder with a log p-h chart.">
+<meta name="theme-color" content="#06222e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="loading">
+<header class="top">
+ <div class="topin">
+  <div class="brand">
+   <img src="icons/icon.svg" width="30" height="30" alt="">
+   <div><h1>ThermaSense</h1><small data-t="app.tagline">Lämpöpumpun vianmääritys</small></div>
+  </div>
+  <nav class="tabs" data-t-aria="app.tagline">
+   <a href="#analysis" data-v="analysis" data-t="app.navAnalysis">Analyysi</a>
+   <a href="#troubleshoot" data-v="troubleshoot" data-t="app.navSymptom">Oirehaku</a>
+   <a href="#about" data-v="about" data-t="app.navAbout">Tietoa</a>
+  </nav>
+  <button type="button" class="tbtn" id="langBtn">EN</button>
+ </div>
+</header>
+
+<main class="stage">
+<div class="app" id="app">
+
+<section id="v-analysis" data-view>
+ <div class="setup">
+  <label><span data-t="setup.ref">Kylmäaine</span><select id="selRef"></select></label>
+  <div class="lbl"><span data-t="setup.type">Laitetyyppi</span><div class="seg" id="segType" role="group"></div></div>
+  <label><span data-t="setup.mode">Toimintatila</span><select id="selMode"></select></label>
+  <label><span data-t="setup.example">Esimerkki</span><select id="selEx"></select></label>
+  <button type="button" class="btn sec" id="clearBtn" data-t="setup.clear">Tyhjennä arvot</button>
+ </div>
+ <p class="note top0" data-t="setup.running"></p>
+ <div class="grid">
+  <div class="card">
+   <div class="charthead">
+    <h2 data-t="chart.title">Kylmäpiiri log p-h -kaaviossa</h2>
+    <div class="legend"><span><i></i><span data-t="chart.measured"></span></span><span><i class="e"></i><span data-t="chart.estimated"></span></span><span><i class="g"></i><span data-t="chart.expected"></span></span><button type="button" class="lnk" data-how="twoPhase" data-t="chart.whatIs"></button></div>
+   </div>
+   <div class="chartwrap" id="chartWrap">
+    <svg id="mainChart" role="img" aria-label="log p-h"></svg>
+    <p id="chartEmpty" class="empty" data-t="chart.empty" hidden></p>
+    <div class="pop" id="pop" hidden></div>
+   </div>
+   <p class="note" data-t="chart.hint"></p>
+   <div class="figs" id="figs"></div>
+  </div>
+  <div class="card diag" id="diag" aria-live="polite"></div>
+  <div class="card span2"><div class="fgrid" id="fieldGrid"></div></div>
+ </div>
+</section>
+
+<section id="v-troubleshoot" data-view hidden>
+ <div class="grid">
+  <div class="card" id="symMain"></div>
+  <div class="card" id="symSide"></div>
+ </div>
+</section>
+
+<section id="v-about" data-view hidden>
+ <div class="card prose" id="aboutBody"></div>
+</section>
+
+</div>
+</main>
+
+<nav class="bnav" data-t-aria="app.tagline">
+ <a href="#analysis" data-v="analysis" data-t="app.navAnalysis">Analyysi</a>
+ <a href="#troubleshoot" data-v="troubleshoot" data-t="app.navSymptom">Oirehaku</a>
+ <a href="#about" data-v="about" data-t="app.navAbout">Tietoa</a>
+</nav>
+<p class="foot" data-t="app.draft"></p>
+
+<dialog id="howDlg"><div class="dlg" id="howBody"></div></dialog>
+
+<script type="module">
+import { start } from "./src/ui/app.js";
+start().catch((e) => { document.body.classList.remove("loading"); document.getElementById("app").insertAdjacentHTML("afterbegin", `<p class="card">${String(e).replace(/</g, "&lt;")}</p>`); });
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

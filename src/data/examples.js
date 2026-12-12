@@ -1,0 +1,25 @@
+/* Sample measurements for trying the app and for the tests. Values follow the patterns of research notes
+ * chapter 2 and the forum cases; they are illustrations, not readings from a real unit.
+ * src: "sensor" (the unit's own sensor) or "own" (own surface measurement). */
+const S = (v) => ({ v, src: "sensor" }), O = (v) => ({ v, src: "own" });
+
+export const EXAMPLES = [
+  { id: "healthy", type: "MLP", ref: "R407C", expect: "healthy",
+    m: { meno: S(35), paluu: S(28.5), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(4), teho: O(1.9) } },
+  { id: "undercharge", type: "MLP", ref: "R407C", expect: "undercharge",
+    m: { meno: S(31), paluu: S(27.5), lin: S(3), lout: S(1.6), td: S(99), neste: S(30.5), imu: S(9), hoyr: O(-10.5), teho: O(1.7) } },
+  { id: "heat_flow", type: "MLP", ref: "R407C", expect: "heat_flow",
+    m: { meno: S(54), paluu: S(40), lin: S(3), lout: S(0), td: S(114), neste: S(50), imu: S(4), teho: O(2.6) } },
+  { id: "brine_flow", type: "MLP", ref: "R407C", expect: "brine_flow",
+    m: { meno: S(35), paluu: S(29), lin: S(4), lout: S(-3.5), td: S(90), neste: S(31), imu: S(2), teho: O(1.8) } },
+  { id: "sensor", type: "MLP", ref: "R407C", expect: "sensor",
+    m: { meno: S(28.5), paluu: S(35), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(4), teho: O(1.9) } },
+  { id: "healthy", type: "VILP", ref: "R410A", expect: "healthy",
+    m: { meno: S(38), paluu: S(33), ulko: S(2), ulkoout: O(-2), td: S(74), imu: S(-1), hoyr: S(-6), teho: O(1.8), taaj: S(52) } },
+  { id: "undercharge", type: "VILP", ref: "R410A", expect: "undercharge",
+    m: { meno: S(34), paluu: S(31), ulko: S(2), ulkoout: O(0.8), td: S(98), imu: S(6), hoyr: S(-12), teho: O(2.1), taaj: S(78) } },
+  { id: "healthy", type: "ILP", ref: "R32", expect: "healthy",
+    m: { huone: S(21), puhallus: O(42), ulko: S(0), ulkoout: O(-4), td: S(76), lauh: S(44), hoyr: S(-7), teho: O(0.9), taaj: S(50) } },
+  { id: "undercharge", type: "ILP", ref: "R32", expect: "undercharge",
+    m: { huone: S(21), puhallus: O(31), ulko: S(0), ulkoout: O(-1), td: S(122), lauh: S(36), hoyr: S(-13), teho: O(1.0), taaj: S(90) } },
+];

@@ -1,0 +1,76 @@
+/* Sensor plausibility: a reading can be wrong (research notes chapter 4; forum cases A01–A07).
+ *
+ * Only physically impossible or clearly suspicious states are flagged. A flagged field is left out of the
+ * diagnosis (its features are dropped) until the user confirms it, for example with a surface measurement.
+ * Each result: { id, level: "fault" | "warn" | "info", fields: [..], params: {..} }. Texts are i18n keys
+ * "plaus.<id>.title" and "plaus.<id>.text".
+ *
+ * Assumes the compressor runs steadily in heating or hot water mode (the analysis view asks for that).
+ */
+import { reader } from "./cycle.js";
+
+/** Plausible ranges while running, °C (outside: sensor open/short circuit or wrong field). */
+export const RANGES = {
+  meno: [10, 75], paluu: [5, 70], lin: [-25, 25], lout: [-28, 22], ulko: [-35, 40], ulkoout: [-40, 40],
+  huone: [5, 35], puhallus: [5, 70], td: [20, 150], neste: [-10, 70], imu: [-35, 40], hoyr: [-40, 25], lauh: [10, 75],
+};
+
+export function checkPlausibility(m, ctx, cyc) {
+  const r = reader(m), out = [];
+  const add = (id, level, fields, params = {}) => out.push({ id, level, fields, params });
+  for (const [k, [lo, hi]] of Object.entries(RANGES)) {
+    if (!r.has(k)) continue;
+    const x = r.v(k);
+    if (x <= -45 || x >= 160 || x === -999) add("open_short", "fault", [k], { x });
+    else if (x < lo || x > hi) add("range", "fault", [k], { x, lo, hi });
+  }
+  // the condenser heats the water: supply warmer than return (forum plausibility check 2)
+  if (r.has("meno") && r.has("paluu") && r.v("meno") < r.v("paluu") - 0.5) add("supply_below_return", "fault", ["meno", "paluu"], { a: r.v("meno"), b: r.v("paluu") });
+  if (r.has("lin") && r.has("lout") && r.v("lout") > r.v("lin") + 0.5) add("brine_reversed", "fault", ["lin", "lout"], { a: r.v("lin"), b: r.v("lout") });
+  if (ctx.type === "ILP" && r.has("puhallus") && r.has("huone") && r.v("puhallus") < r.v("huone")) add("air_reversed", "fault", ["puhallus", "huone"], {});
+  // hot gas colder than the water it heats: the sensor is loose or broken (A01: 41.6 °C while running)
+  if (r.has("td")) {
+    const w = Math.max(...["meno", "paluu", "lauh"].filter(r.has).map(r.v));
+    if (Number.isFinite(w) && r.v("td") < w + 5) add("td_below_water", "fault", ["td"], { td: r.v("td"), w });
+    else if (r.v("td") > 125 && r.v("td") < 160) add("td_very_high", "warn", ["td"], { td: r.v("td") });
+  }
+  if (cyc) {
+    const th = cyc.th;
+    // a cross-check against a reading that is itself already flagged proves nothing about the other one
+    const bad = new Set(out.filter((x) => x.level === "fault").flatMap((x) => x.fields));
+    const ok = (k) => r.has(k) && !bad.has(k);
+    // pressure transmitters (ViCare card _sensorFaultAt, margins from a week of a healthy unit)
+    if (r.has("hp")) {
+      if (ok("meno") && cyc.tcM < r.v("meno") - 3) add("hp_below_supply", "fault", ["hp"], { a: cyc.tcM, b: r.v("meno") });
+      else if (ok("neste") && cyc.tcB < r.v("neste") - 4) add("hp_below_liquid", "fault", ["hp"], { a: cyc.tcB, b: r.v("neste") });
+      else if (ok("td") && r.v("td") < cyc.tc - 4) add("hp_above_hot", "fault", ["hp"], { a: cyc.tc, b: r.v("td") });
+      if (r.v("hp") > th.pCrit * 1.1) add("p_scale", "fault", ["hp"], { p: r.v("hp") });
+    }
+    if (r.has("lp")) {
+      const src = ctx.type === "MLP" ? Math.max(...["lin", "lout"].filter(ok).map(r.v)) : ok("ulko") ? r.v("ulko") : NaN;
+      if (Number.isFinite(src) && cyc.t0 > src + (ctx.type === "MLP" ? 3 : 4)) add("lp_above_source", "fault", ["lp"], { a: cyc.t0, b: src });
+      else if (ok("imu") && r.v("imu") < cyc.t0 - 4) add("lp_above_suction", "fault", ["lp"], { a: cyc.t0, b: r.v("imu") });
+    }
+    // an evaporator tube reading warmer than the heat source cannot be a boiling temperature
+    if (cyc.lo.how === "hoyr") {
+      const src = ctx.type === "MLP" ? (r.has("lin") ? r.v("lin") : NaN) : r.v("ulko");
+      if (Number.isFinite(src) && r.v("hoyr") > src + 1) add("evap_above_source", "fault", ["hoyr"], { a: r.v("hoyr"), b: src });
+    }
+    if (cyc.hi.how === "lauh" && r.has("meno") && r.v("lauh") < r.v("meno") - 2) add("cond_below_supply", "fault", ["lauh"], { a: r.v("lauh"), b: r.v("meno") });
+    // negative superheat or subcooling: one of the two readings is wrong (or the estimate does not fit)
+    if (Number.isFinite(cyc.f.sh) && cyc.f.sh < -Math.max(1.5, cyc.u.sh)) add(cyc.lo.est ? "sh_negative_est" : "sh_negative", cyc.lo.est ? "warn" : "fault", cyc.lo.est ? ["imu"] : ["imu", cyc.lo.how], { x: cyc.f.sh });
+    if (Number.isFinite(cyc.f.sc) && cyc.f.sc < -Math.max(1.5, cyc.u.sc)) add(cyc.hi.est ? "sc_negative_est" : "sc_negative", cyc.hi.est ? "warn" : "fault", cyc.hi.est ? ["neste"] : ["neste", cyc.hi.how], { x: cyc.f.sc });
+    if (Number.isFinite(cyc.f.eta) && cyc.f.eta > 0.7) add("cop_impossible", "fault", ["virtaus", "teho"], { cop: cyc.f.cop, eta: cyc.f.eta });
+    if (cyc.lo.est) add("te_estimated", "info", [cyc.lo.how], { u: cyc.lo.u });
+    if (cyc.hi.est) add("tc_estimated", "info", [cyc.hi.how], { u: cyc.hi.u });
+  }
+  const faults = out.filter((x) => x.level === "fault");
+  // several sensors wrong at once: connector board or moisture (forum plausibility check 5)
+  if (new Set(faults.flatMap((x) => x.fields)).size >= 3) add("many_faults", "warn", [], { n: faults.length });
+  return out;
+}
+
+/** Fields whose readings should not be used for the diagnosis. */
+export function suspectFields(checks) {
+  return new Set(checks.filter((c) => c.level === "fault").flatMap((c) => c.fields));
+}
