@@ -12,7 +12,7 @@ import { reader } from "./cycle.js";
 /** Plausible ranges while running, °C (outside: sensor open/short circuit or wrong field). */
 export const RANGES = {
   meno: [10, 75], paluu: [5, 70], lin: [-25, 25], lout: [-28, 22], ulko: [-35, 40],
-  huone: [5, 35], puhallus: [5, 70], td: [20, 150], neste: [-10, 70], imu: [-35, 40], hoyr: [-40, 25], lauh: [10, 75],
+  huone: [5, 35], puhallus: [5, 70], poisto: [8, 35], jate: [-25, 25], td: [20, 150], neste: [-10, 70], imu: [-35, 40], hoyr: [-40, 25], lauh: [10, 75],
 };
 
 /** Readings the electric power rests on. */
@@ -34,6 +34,9 @@ export function checkPlausibility(m, ctx, cyc) {
   if (ctx.type === "MLP" && r.has("lin") && !bad("lin") && r.v("lin") > 15) add("brine_in_warm", "warn", ["lin"], { x: r.v("lin") });
   if (r.has("lin") && r.has("lout") && !bad("lin") && !bad("lout") && r.v("lin") - r.v("lout") > 12) add("dtb_extreme", "warn", ["lin", "lout"], { x: r.v("lin") - r.v("lout") });
   if (r.has("meno") && r.has("paluu") && !bad("meno") && !bad("paluu") && r.v("meno") - r.v("paluu") > 20) add("dtw_extreme", "warn", ["meno", "paluu"], { x: r.v("meno") - r.v("paluu") });
+  // exhaust air: the evaporator cools the air; NIBE F750 blocks the compressor below 16 °C room air (user manual)
+  if (ctx.type === "PILP" && r.has("poisto") && r.has("jate") && r.v("jate") > r.v("poisto") + 0.5) add("exh_reversed", "fault", ["poisto", "jate"], { a: r.v("poisto"), b: r.v("jate") });
+  if (ctx.type === "PILP" && r.has("poisto") && !bad("poisto") && r.v("poisto") < 16) add("exh_cold", "warn", ["poisto"], { x: r.v("poisto") });
   if (ctx.type === "ILP" && r.has("puhallus") && r.has("huone") && r.v("puhallus") < r.v("huone")) add("air_reversed", "fault", ["puhallus", "huone"], {});
   // pressure switch settings of the chosen preset (bar(g)): past them the unit would already have stopped
   const tr = ctx.traits || {}, ATM = 1.01325;
@@ -58,13 +61,14 @@ export function checkPlausibility(m, ctx, cyc) {
       if (r.v("hp") > th.pCrit * 1.1) add("p_scale", "fault", ["hp"], { p: r.v("hp") });
     }
     if (r.has("lp")) {
-      const src = ctx.type === "MLP" ? Math.max(...["lin", "lout"].filter(ok).map(r.v)) : ok("ulko") ? r.v("ulko") : NaN;
+      const srcK = ctx.type === "PILP" ? "poisto" : "ulko";
+      const src = ctx.type === "MLP" ? Math.max(...["lin", "lout"].filter(ok).map(r.v)) : ok(srcK) ? r.v(srcK) : NaN;
       if (Number.isFinite(src) && cyc.t0 > src + (ctx.type === "MLP" ? 3 : 4)) add("lp_above_source", "fault", ["lp"], { a: cyc.t0, b: src });
       else if (ok("imu") && r.v("imu") < cyc.t0 - 4) add("lp_above_suction", "fault", ["lp"], { a: cyc.t0, b: r.v("imu") });
     }
     // an evaporator tube reading warmer than the heat source cannot be a boiling temperature
     if (cyc.lo.how === "hoyr") {
-      const src = ctx.type === "MLP" ? (r.has("lin") ? r.v("lin") : NaN) : r.v("ulko");
+      const src = ctx.type === "MLP" ? (r.has("lin") ? r.v("lin") : NaN) : r.v(ctx.type === "PILP" ? "poisto" : "ulko");
       if (Number.isFinite(src) && r.v("hoyr") > src + 1) add("evap_above_source", "fault", ["hoyr"], { a: r.v("hoyr"), b: src });
     }
     if (cyc.hi.how === "lauh" && r.has("meno") && r.v("lauh") < r.v("meno") - 2) add("cond_below_supply", "fault", ["lauh"], { a: r.v("lauh"), b: r.v("meno") });

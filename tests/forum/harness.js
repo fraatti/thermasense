@@ -13,7 +13,7 @@ const data = JSON.parse(readFileSync(new URL("../../src/data/refrigerants.json",
 export const TH = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, new Thermo(k, v)]));
 
 /** Anchors for the "completed" mode: a typical operating point, used only to place the cycle. */
-export const DEFAULT_FILL = { MLP: { meno: 35, lout: 0 }, VILP: { meno: 35, ulko: 2 }, ILP: { huone: 21, ulko: 2 } };
+export const DEFAULT_FILL = { MLP: { meno: 35, lout: 0 }, VILP: { meno: 35, ulko: 2 }, ILP: { huone: 21, ulko: 2 }, PILP: { meno: 35, poisto: 21 } };
 
 const S = (v) => ({ v, src: "sensor" });
 const fin = Number.isFinite;
@@ -27,7 +27,7 @@ const fin = Number.isFinite;
 export function buildMeasurements(c, mode) {
   const f = c.facts || {}, th = TH[c.ref], type = c.type || "MLP";
   const m = {};
-  for (const k of ["meno", "paluu", "lin", "lout", "td", "imu", "neste", "hoyr", "ulko", "huone", "puhallus", "teho", "virtaus", "taaj"])
+  for (const k of ["meno", "paluu", "lin", "lout", "td", "imu", "neste", "hoyr", "ulko", "huone", "puhallus", "poisto", "jate", "teho", "virtaus", "taaj"])
     if (fin(f[k])) m[k] = S(f[k]);
   if (fin(f.lpg)) m.lp = S(f.lpg + ATM);
   if (fin(f.hpg)) m.hp = S(f.hpg + ATM);
@@ -42,7 +42,8 @@ export function buildMeasurements(c, mode) {
     if (type === "ILP") {
       if (need("huone") && !m.hp) { m.huone = S(fill.huone); filled.push("huone"); }
     } else if (need("meno") && (!m.hp || fin(f.dtw) || fin(f.tdOverSupply))) { m.meno = S(fill.meno); filled.push("meno"); }
-    if (type !== "MLP" && need("ulko") && !m.lp) { m.ulko = S(fill.ulko); filled.push("ulko"); }
+    if ((type === "VILP" || type === "ILP") && need("ulko") && !m.lp) { m.ulko = S(fill.ulko); filled.push("ulko"); }
+    if (type === "PILP" && need("poisto") && !m.lp) { m.poisto = S(fill.poisto); filled.push("poisto"); }
     if (type === "MLP" && need("lout") && (!m.lp || fin(f.dtb))) {
       if (fin(f.dtb) && m.lin) m.lout = S(m.lin.v - f.dtb);
       // brine in known: a typical 3 K brine ΔT, so that the fill does not invent a brine fault

@@ -7,9 +7,9 @@ import { sizeUnit, simulate, unitParams, DESIGN } from "./sim/model.js";
 import { TH, buildScenarios, readings, SETS, rng } from "./sim/scenarios.js";
 import { analyse } from "../src/core/diagnose.js";
 
-const units = [["R407C", "MLP"], ["R410A", "VILP"], ["R32", "ILP"], ["R290", "VILP"]].map(([ref, type]) => ({ ref, type, u: sizeUnit(TH[ref], type, unitParams()) }));
+const units = [["R407C", "MLP"], ["R410A", "VILP"], ["R32", "ILP"], ["R290", "VILP"], ["R407C", "PILP"]].map(([ref, type]) => ({ ref, type, u: sizeUnit(TH[ref], type, unitParams()) }));
 const sinkDt = (s) => (s.truth.meno ?? s.truth.puhallus) - (s.truth.paluu ?? s.truth.huone);
-const srcDt = (s) => (s.truth.lin ?? s.truth.ulko) - (s.truth.lout ?? s.truth.ulkoout);
+const srcDt = (s) => (s.truth.lin ?? s.truth.ulko ?? s.truth.poisto) - (s.truth.lout ?? s.truth.ulkoout ?? s.truth.jate);
 
 test("healthy unit at its design point: output, superheat and subcooling as designed", () => {
   for (const { ref, type, u } of units) {
@@ -33,7 +33,8 @@ test("each fault moves the readings in the direction of its signature", () => {
     s = f("compressor"); assert.ok(s.Qc < h.Qc * 0.9 && s.truth.td - s.tc > h.truth.td - h.tc, `${tag} compressor`);
     s = f("condenser_fouling"); assert.ok(s.tc > h.tc + 3, `${tag} condenser_fouling`);
     s = f("heat_flow"); assert.ok(sinkDt(s) > sinkDt(h) * 1.5, `${tag} heat_flow`);
-    s = f("brine_flow"); assert.ok(srcDt(s) > srcDt(h) * 1.5 && s.te < h.te, `${tag} brine_flow`);
+    // the exhaust air is already cooled close to the evaporating temperature, so its ΔT can grow only a few kelvin
+    s = f("brine_flow"); assert.ok((type === "PILP" ? srcDt(s) > srcDt(h) + 3 : srcDt(s) > srcDt(h) * 1.5) && s.te < h.te, `${tag} brine_flow ${srcDt(h)} ${srcDt(s)}`);
     s = f("evaporator_fouling"); assert.ok(s.te < h.te - 2 && srcDt(s) <= srcDt(h), `${tag} evaporator_fouling`);
     s = f("noncondensable"); assert.ok(TH[ref].tMid(s.truth.hp) > s.tc + 2, `${tag} noncondensable`);
   }

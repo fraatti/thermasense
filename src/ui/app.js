@@ -2,14 +2,14 @@
  * troubleshooting and About. State is kept in localStorage on this device only. */
 import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
 import { analyse, CAUSES, RULES, limitOf } from "../core/diagnose.js";
-import { FIELDS, GROUPS, DEFAULT_REF, fieldsFor } from "../data/fields.js";
+import { FIELDS, GROUPS, DEFAULT_REF, TYPES, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
-import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
+import { SYMPTOMS, NODES, nextNode, symptomsFor } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.5.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -54,6 +54,8 @@ const shownFields = () => fieldsFor(st.type).filter((f) => !f.ph || f.ph === pha
  * part (hoyr / lauh), as the unit's displayed saturation temperature (t) or as pressure bar(a) / bar(g). */
 const SIDE = { lo: { pipe: "hoyr", p: "lp", pt: 4 }, hi: { pipe: "lauh", p: "hp" } };
 const kindsFor = (side) => (side === "lo" || st.type === "ILP" ? ["pipe", "t", "a", "g"] : ["t", "a", "g"]);
+/** Outdoor air units: the outdoor coil is the evaporator and the outdoor fan is near the measuring points. */
+const outdoorUnit = () => st.type === "VILP" || st.type === "ILP";
 const kindOf = (side) => { const ks = kindsFor(side); return ks.includes(st[side]) ? st[side] : ks[0]; };
 const sideField = (side) => (kindOf(side) === "pipe" ? SIDE[side].pipe : SIDE[side].p);
 const pUnitOf = (k) => kindOf(k === "lp" ? "lo" : "hi");
@@ -108,7 +110,7 @@ function applyTexts() {
 /* ---------- analysis view ---------- */
 function renderSetup() {
   $("selRef").innerHTML = REFRIGERANTS.map((k) => `<option ${k === st.ref ? "selected" : ""}>${k}</option>`).join("");
-  $("segType").innerHTML = ["MLP", "VILP", "ILP"].map((k) => `<button type="button" aria-pressed="${k === st.type}" data-type="${k}" title="${esc(t("types." + k))}">${k}</button>`).join("");
+  $("segType").innerHTML = TYPES.map((k) => `<button type="button" aria-pressed="${k === st.type}" data-type="${k}" title="${esc(t("types." + k))}">${k}</button>`).join("");
   const exs = EXAMPLES.filter((e) => e.type === st.type);
   $("selEx").innerHTML = `<option value="">${esc(t("setup.own"))}</option>` + exs.map((e) => `<option value="${e.id}" ${e.id === st.ex ? "selected" : ""}>${esc(t("ex." + e.id))}</option>`).join("");
 }
@@ -120,7 +122,7 @@ let phSel = null, phLock = false, big = false;
 const FAMS = ["iso", "ise", "isd", "qual"];
 const famOf = () => st.fam || ((($("mainChart").clientWidth || 600) < 520) ? { iso: true } : { iso: true, ise: true, qual: true });
 /* Normal and clearly abnormal limits of the figures: [ok from, ok to, bad below, bad above]. */
-const LIM = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] };
+const LIM = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dti: [14, 26, 10, 30], dta: [15, 26, 12, 28], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] };
 const dshLim = (f) => { const tr = {}; return [limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr), limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr)]; };
 const stat = (k, x, f = {}) => {
   if (k === "dsh" && Number.isFinite(x)) {
@@ -162,9 +164,10 @@ function renderAnalysis() {
     if (c.lo.est) bands.push([th.pMid(c.t0M - c.lo.u), th.pMid(c.t0M + c.lo.u)]);
     if (c.hi.est) bands.push([th.pMid(c.tcM - c.hi.u), th.pMid(c.tcM + c.hi.u)]);
     // source and sink as saturation pressure levels: their gaps to the cycle are the heat exchangers' approaches
-    const m = coreInput(), val = (k) => (m[k] && Number.isFinite(m[k].v) ? m[k].v : NaN), air = st.type !== "MLP";
+    const m = coreInput(), val = (k) => (m[k] && Number.isFinite(m[k].v) ? m[k].v : NaN), air = outdoorUnit();
     const levels = [
-      air ? { T: val("ulko"), cls: "src", name: t("chart.srcAir") }
+      st.type === "PILP" ? (Number.isFinite(val("jate")) ? { T: val("jate"), cls: "src", name: t("chart.srcExh") } : { T: val("poisto"), cls: "src", name: t("chart.srcExhIn") })
+      : air ? { T: val("ulko"), cls: "src", name: t("chart.srcAir") }
         : Number.isFinite(val("lout")) ? { T: val("lout"), cls: "src", name: t("chart.src") } : { T: val("lin"), cls: "src", name: t("chart.srcIn") },
       { T: val(st.type === "ILP" ? "puhallus" : "meno"), cls: "snk", name: t(st.type === "ILP" ? "chart.snkAir" : "chart.snk") },
     ].filter((l) => Number.isFinite(l.T));
@@ -218,7 +221,7 @@ function renderFigs(c) {
   $("figs").innerHTML =
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
-    fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", raw("meno", "paluu"), "K", 1, e.dtw, f.dtw) + fig("dtb", raw("lin", "lout"), "K", 1, e.dtb, f.dtb) + fig("dti", raw("puhallus", "huone"), "K", 0, e.dti, f.dti) +
+    fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", raw("meno", "paluu"), "K", 1, e.dtw, f.dtw) + fig("dtb", raw("lin", "lout"), "K", 1, e.dtb, f.dtb) + fig("dti", raw("puhallus", "huone"), "K", 0, e.dti, f.dti) + fig("dta", raw("poisto", "jate"), "K", 1, e.dta, f.dta) +
     fig("q", f.q, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
   renderCop(c);
 }
@@ -236,9 +239,9 @@ function figInfo(c) {
   if (Number.isFinite(f.sh)) out.sh = { msg: t("figx.sh") + " " + range("sh", "K"), calc: `T1 − Te = ${n(p1.T)} − (${n(c.t0)}) = ${n(f.sh)} K` };
   if (Number.isFinite(f.sc)) out.sc = { msg: t("figx.sc") + " " + range("sc", "K"), calc: `Tc′ − T3 = ${n(c.tcB)} − ${n(p3.T)} = ${n(f.sc)} K` };
   if (Number.isFinite(f.dsh)) out.dsh = { msg: t("figx.dsh") + " " + range("dsh", "K"), calc: `T2 − Tc = ${n(p2.T)} − ${n(c.tc)} = ${n(f.dsh, 0)} K` };
-  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dti", "puhallus", "huone"]]) {
+  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dti", "puhallus", "huone"], ["dta", "poisto", "jate"]]) {
     if (!Number.isFinite(f[k]) || !Number.isFinite(v(a)) || !Number.isFinite(v(b))) continue;
-    const d = v(a) - v(b), hz = f.hz;
+    const d = v(a) - v(b), hz = k === "dta" ? NaN : f.hz;
     out[k] = { msg: t("figx." + k) + " " + range(k, "K") + (Number.isFinite(hz) ? " " + t("figx.hzScaled") : ""),
       calc: `${fieldName(a)} − ${fieldName(b)} = ${n(v(a))} − ${n(v(b))} = ${n(d)} K` + (Number.isFinite(hz) ? ` · × 60 / ${n(hz, 0)} Hz = ${n(f[k])} K` : "") };
   }
@@ -257,7 +260,7 @@ function copInfo(c) {
   const f = c.f, b = c.copBasis || {}, out = {};
   const n = (v, d = 1) => fmt(v, d);
   if (Number.isFinite(f.carnot)) {
-    const names = b.fluid ? `${fieldName(st.type === "ILP" ? "puhallus" : "meno")} ${n(b.hi)} °C, ${fieldName(st.type === "MLP" ? "lin" : "ulko")} ${n(b.lo)} °C`
+    const names = b.fluid ? `${fieldName(st.type === "ILP" ? "puhallus" : "meno")} ${n(b.hi)} °C, ${st.type === "PILP" && !Number.isFinite(coreInput().jate?.v) ? fieldName("poisto") + " − 22 K" : fieldName(st.type === "MLP" ? "lin" : st.type === "PILP" ? "jate" : "ulko")} ${n(b.lo)} °C`
       : `Tc ${n(b.hi)} °C, Te ${n(b.lo)} °C`;
     out.carnot = { v: f.carnot, msg: t(b.fluid ? "figx.carnot" : "figx.carnotRef"), calc: `(${n(b.hi)} + ${n(273.15, 2)}) / (${n(b.hi)} − ${n(b.lo)}) = ${n(f.carnot)} · ${names}` };
     out.copExp = { v: f.copExp, msg: t(b.fluid ? "figx.copExp" : "figx.copExpRef"), calc: `${n(f.carnot)} × ${n(b.fac)} = ${n(f.copExp)}` };
@@ -372,7 +375,7 @@ function sideRow(side) {
   const unit = kind === "a" || kind === "g" ? "bar" : "°C"; // a or g is in the menu beside
   const val = has ? String(v.v).replace(".", getLang() === "fi" ? "," : ".") : "";
   const name = (SIDE[side].pt ? SIDE[side].pt + " · " : "") + t(side === "lo" ? "derived.te" : "derived.tc");
-  const opts = kindsFor(side).map((x) => `<option value="${x}" ${x === kind ? "selected" : ""}>${esc(t("kind." + (x === "pipe" ? (side === "lo" ? (st.type === "MLP" ? "pipeLo" : "coil") : "pipeHi") : x)))}</option>`).join("");
+  const opts = kindsFor(side).map((x) => `<option value="${x}" ${x === kind ? "selected" : ""}>${esc(t("kind." + (x === "pipe" ? (side === "lo" ? (outdoorUnit() ? "coil" : "pipeLo") : "pipeHi") : x)))}</option>`).join("");
   return `<div class="row side" id="row-${k}" data-side="${side}"><label class="nm" for="in-${k}"><span class="tipd" data-tip="${esc(tr("field." + k)[1] || "")}">${esc(name)}</span></label>` +
     `<span class="inp" style="--uw:${(unit.length * 0.62 + 0.4).toFixed(1)}em"><input id="in-${k}" inputmode="decimal" autocomplete="off" data-f="${k}" value="${val}" placeholder="${esc(sideEst(side))}" aria-describedby="u-${k}"><span class="u" id="u-${k}">${esc(unit)}</span></span>` +
     srcBtn(k, v, !!sideEst(side)) +
@@ -446,7 +449,7 @@ function openPop(n, focus = true) {
 function safetyFor(id) {
   const out = [];
   if (id === "td") out.push("safetyHot");
-  if (st.type !== "MLP" && ["imu", "neste", "hoyr", "ulko", "td"].includes(id)) out.push("safetyFan");
+  if (outdoorUnit() && ["imu", "neste", "hoyr", "ulko", "td"].includes(id)) out.push("safetyFan");
   return out;
 }
 /** Which general note on tools goes with a reading: clamp meter, multimeter, the unit's display or a thermometer. */
@@ -480,7 +483,7 @@ function symShares() {
 function renderSymptom() {
   const main = $("symMain"), side = $("symSide");
   if (!sy.sym) {
-    main.innerHTML = `<h2>${esc(t("sym.title"))}</h2><p class="qhint">${esc(t("sym.intro"))}</p><div class="sym">${SYMPTOMS.map((s) => { const [a, b] = tr("sym." + s.id); return `<button type="button" data-sym="${s.id}"><b>${esc(a)}</b><span>${esc(b)}</span></button>`; }).join("")}</div>`;
+    main.innerHTML = `<h2>${esc(t("sym.title"))}</h2><p class="qhint">${esc(t("sym.intro"))}</p><div class="sym">${symptomsFor(st.type).map((s) => { const [a, b] = tr("sym." + s.id); return `<button type="button" data-sym="${s.id}"><b>${esc(a)}</b><span>${esc(b)}</span></button>`; }).join("")}</div>`;
     side.innerHTML = `<h2>${esc(t("sym.howTitle"))}</h2><ol>${tr("sym.how").map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
     return;
   }

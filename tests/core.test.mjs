@@ -137,6 +137,10 @@ test("symptom search: questions for other pump types are passed by", async () =>
   assert.equal(nextNode("air1", "ILP"), "air1");
   assert.equal(nextNode("hp5", "ILP"), "hp1");
   assert.equal(nextNode("lp9", "VILP"), "lp3");
+  // exhaust air questions: other types pass by, an unanswered question goes on to the next one
+  assert.equal(nextNode("fan1", "MLP"), "lp3");
+  assert.equal(nextNode("fan1", "PILP"), "pf1");
+  assert.equal(nextNode("pa1", "VILP"), "cop2");
   for (const [id, n] of Object.entries(NODES)) if (n.types) assert.ok(n.skip, `${id} needs a skip`);
 });
 
@@ -200,4 +204,16 @@ test("compressor frequency: ΔTs are judged at the design speed (modulation is n
   const at = (hz) => analyse(TH.R410A, m(hz), { type: "VILP" });
   assert.ok(at(30).fired.every((x) => x.id !== "dtw_low"), "30 Hz: 2.5 K is normal modulation");
   assert.ok(at(90).fired.some((x) => x.id === "dtw_low"), "90 Hz: 2.5 K is too little output");
+});
+
+test("exhaust air: a small air flow cools the exhaust air far down and points to the air flow", () => {
+  const base = { meno: S(35), paluu: S(30), poisto: S(21), td: S(80), imu: S(-1.5), hoyr: S(-11) };
+  const ok = analyse(TH.R407C, { ...base, jate: S(-1) }, { type: "PILP" });
+  assert.ok(ok.healthy, JSON.stringify(ok.causes.map((c) => c.id)));
+  const low = analyse(TH.R407C, { ...base, jate: S(-9), hoyr: S(-15), imu: S(-5), td: S(90) }, { type: "PILP" });
+  assert.equal(low.causes[0]?.id, "brine_flow");
+  assert.ok(low.fired.some((x) => x.id === "dta_high"));
+  // the air after the evaporator cannot be warmer than the exhaust air
+  const sw = analyse(TH.R407C, { ...base, poisto: S(-1), jate: S(21) }, { type: "PILP" });
+  assert.ok(sw.checks.some((c) => c.id === "exh_reversed"));
 });

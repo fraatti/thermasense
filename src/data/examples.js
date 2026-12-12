@@ -22,4 +22,9 @@ export const EXAMPLES = [
     m: { huone: S(21), puhallus: O(42), ulko: S(0), td: S(76), lauh: S(44), hoyr: S(-7), vaiheet: O(1), virta: O(4.3), taaj: S(50) } },
   { id: "undercharge", type: "ILP", ref: "R32", expect: "undercharge",
     m: { huone: S(21), puhallus: O(31), ulko: S(0), td: S(122), lauh: S(36), hoyr: S(-13), vaiheet: O(1), virta: O(4.8), taaj: S(90) } },
+  // exhaust air heat pump (NIBE F750 style: BT20 exhaust air, BT21 air after the evaporator)
+  { id: "healthy", type: "PILP", ref: "R407C", expect: "healthy",
+    m: { meno: S(35), paluu: S(30), poisto: S(21), jate: S(-1), td: S(80), imu: S(-1.5), hoyr: O(-11), vaiheet: O(1), virta: O(5.2), taaj: S(60) } },
+  { id: "air_flow", type: "PILP", ref: "R407C", expect: "brine_flow",
+    m: { meno: S(33), paluu: S(29.5), poisto: S(21), jate: S(-9), td: S(90), imu: S(-5), hoyr: O(-15), vaiheet: O(1), virta: O(4.9), taaj: S(60) } },
 ];

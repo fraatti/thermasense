@@ -18,11 +18,12 @@ export function rng(seed) {
 }
 
 export const REFS = ["R407C", "R410A", "R32", "R290"];
-export const TYPE_IDS = ["MLP", "VILP", "ILP"];
+export const TYPE_IDS = ["MLP", "VILP", "ILP", "PILP"];
 export const CONDITIONS = {
   MLP: { src: [-3, 2, 7], sink: [25, 33, 42] },
   VILP: { src: [-12, 0, 7], sink: [25, 33, 42] },
   ILP: { src: [-12, 0, 7], sink: [19, 21, 23] },
+  PILP: { src: [18, 21, 23], sink: [25, 33, 42] },
 };
 
 /** Physical faults of the model and the causes of src/core/diagnose.js that count as a correct answer.
@@ -36,8 +37,8 @@ export const FAULTS = {
   liquid_restriction: { MLP: ["liquid_restriction"], air: ["liquid_restriction"] },
   compressor: { MLP: ["compressor"], air: ["compressor"] },
   condenser_fouling: { MLP: ["condenser_fouling"], air: ["condenser_fouling"] },
-  heat_flow: { MLP: ["heat_flow"], air: ["heat_flow", "condenser_fouling"] }, // ILP: indoor fan or filter
-  brine_flow: { MLP: ["brine_flow"], air: ["evaporator_fouling", "brine_flow"] }, // air units: outdoor fan
+  heat_flow: { MLP: ["heat_flow"], air: ["heat_flow", "condenser_fouling"], PILP: ["heat_flow"] }, // ILP: indoor fan or filter
+  brine_flow: { MLP: ["brine_flow"], air: ["evaporator_fouling", "brine_flow"], PILP: ["brine_flow"] }, // air units: outdoor fan; exhaust air: filter or fan
   evaporator_fouling: { MLP: ["evaporator_fouling"], air: ["evaporator_fouling"] }, // air units: frost, dirt
   noncondensable: { MLP: null, air: null },
 };
@@ -63,9 +64,17 @@ export const SETS = {
     display: ["huone", "puhallus", "ulko", "td", "taaj"],
     minimal: ["huone", "puhallus", "ulko"],
   },
+  // exhaust air units show the exhaust air and the air after the evaporator (NIBE BT20 / BT21)
+  PILP: {
+    full: ["meno", "paluu", "poisto", "jate", "td", "imu", "neste", "hp", "lp", "teho", "virtaus", "taaj"],
+    nopress: ["meno", "paluu", "poisto", "jate", "td", "imu", "neste", "hoyr", "taaj"],
+    display: ["meno", "paluu", "poisto", "jate", "td", "taaj"],
+    minimal: ["meno", "paluu", "poisto"],
+  },
 };
 const OWN = new Set(["imu", "neste", "hoyr", "lauh", "puhallus"]);
-const SWAPS = { MLP: [["meno", "paluu"], ["lin", "lout"], ["imu", "neste"]], VILP: [["meno", "paluu"], ["imu", "neste"]], ILP: [["huone", "puhallus"], ["imu", "neste"]] };
+const SWAPS = { MLP: [["meno", "paluu"], ["lin", "lout"], ["imu", "neste"]], VILP: [["meno", "paluu"], ["imu", "neste"]], ILP: [["huone", "puhallus"], ["imu", "neste"]],
+  PILP: [["meno", "paluu"], ["poisto", "jate"], ["imu", "neste"]] };
 const TEMP_FIELDS = (fields) => fields.filter((f) => !["hp", "lp", "teho", "virtaus", "taaj"].includes(f));
 
 /** Readings for one measurement set, with noise: temperatures ±0.3 K (sensor) or ±0.6 K (own),
@@ -98,7 +107,7 @@ export function applySensorFault(m, kind, sev, type, r) {
     // reading frozen at a stale value: the compressor-off temperature of that point (about the room or
     // source temperature), further from the truth with severity
     const k = r.pick(temps);
-    const stale = { td: 25, imu: 15, neste: 20, hoyr: 15, lauh: 20, meno: 22, paluu: 22, lin: 8, lout: 8, puhallus: m.huone?.v ?? 21 };
+    const stale = { td: 25, imu: 15, neste: 20, hoyr: 15, lauh: 20, meno: 22, paluu: 22, lin: 8, lout: 8, puhallus: m.huone?.v ?? 21, poisto: 21, jate: m.poisto?.v ?? 21 };
     const target = stale[k] ?? m[k].v;
     m[k] = { ...m[k], v: Math.round((m[k].v + (target - m[k].v) * [0, 0.4, 0.7, 1][sev]) * 10) / 10 };
     return [k];
@@ -134,5 +143,9 @@ export function buildScenarios({ seed = 1, perCell = 3, refs = REFS, types = TYP
   return out;
 }
 
-export const accepted = (fault, type) => FAULTS[fault]?.[type === "MLP" ? "MLP" : "air"] ?? (SENSOR_FAULTS.includes(fault) ? ["sensor"] : null);
+export const accepted = (fault, type) => {
+  const f = FAULTS[fault];
+  if (!f) return SENSOR_FAULTS.includes(fault) ? ["sensor"] : null;
+  return f[type] !== undefined ? f[type] : f[type === "MLP" ? "MLP" : "air"];
+};
 export { ATM };

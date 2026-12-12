@@ -19,7 +19,7 @@
  *           listed is answered "no measurement" (the UI's skip). Only observations reported before the
  *           fix are used, never the root cause itself.
  */
-import { EXT_CASES, EXT_SENSOR_CASES, EXT_OPEN_CASES } from "./cases-ext.js";
+import { EXT_CASES, EXT_SENSOR_CASES, EXT_OPEN_CASES, PILP_CASES, PILP_OPEN_CASES } from "./cases-ext.js";
 export { HEALTHY_CASES, EXT_EXCLUDED } from "./cases-ext.js";
 
 const FORUM_CASES = [
@@ -122,7 +122,7 @@ const FORUM_CASES = [
     sym: { id: "cop", a: { cop2: 2 } }, url: "lampopumput.info (vianmääritysmuistio)" },
 ];
 /** All scored cases: the forum cases above and the external held-out set of cases-ext.js (set "ext"). */
-export const CASES = [...FORUM_CASES, ...EXT_CASES];
+export const CASES = [...FORUM_CASES, ...EXT_CASES, ...PILP_CASES];
 
 /** Sensor and reading faults: the plausibility check should flag them (A04 is a control: real reading). */
 const FORUM_SENSOR_CASES = [
@@ -154,4 +154,4 @@ const FORUM_OPEN_CASES = [
   { id: "V04", ref: "R410A", type: "MLP", facts: { meno: 50, paluu: 41 }, cause: "avoin: EEV ääriasennossa?" },
   { id: "V05", ref: "R407C", type: "MLP", facts: { lin: 3.4, lout: -1.5, imu: 1.6 }, cause: "avoin: nollatulistus" },
 ];
-export const OPEN_CASES = [...FORUM_OPEN_CASES, ...EXT_OPEN_CASES];
+export const OPEN_CASES = [...FORUM_OPEN_CASES, ...EXT_OPEN_CASES, ...PILP_OPEN_CASES];
