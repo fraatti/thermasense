@@ -22,7 +22,7 @@ index.html, css/, icons/, manifest.webmanifest, sw.js   sovelluksen kuori (ei bu
 src/core/thermo.js        kylmäaineiden ominaisuudet taulukoista (CoolProp, IIR)
 src/core/cycle.js         kierto mittauksista, Te/Tc-arviot ja epävarmuudet
 src/core/plausibility.js  anturien uskottavuus
-src/core/diagnose.js      sääntötaulukko ja syiden pisteytys
+src/core/diagnose.js      vikamalli: vikojen sormenjäljet, anturiviat ja todennäköisyydet
 src/data/                 kylmäainetaulukot, kentät, esimerkit, oirehakupuut
 src/i18n/                 käännökset (fi, en)
 src/ui/                   käyttöliittymä ja p-h-kaavio
@@ -45,7 +45,9 @@ Kun julkaiset uuden version, nosta `VERSION` sekä `src/ui/app.js`:ssä että `s
 
 ## Lähteet
 
-Säännöt perustuvat valmistajien huolto-ohjeisiin (Danfoss DHP, Nibe, Thermia, Mitsubishi, Daikin, Panasonic), kylmätekniikan vianhakuoppaisiin (Danfoss Ref Tools, Sporlan 10-143), vikadiagnostiikan tutkimukseen (NIST SP 1087, Rossi & Braun, Li & Braun) ja maalampofoorumi.fi:n korjattuihin vikatapauksiin. Sääntöjen lähdetunnukset ovat `src/core/diagnose.js`:n `RULES`-taulukossa.
+Säännöt perustuvat valmistajien huolto-ohjeisiin (Danfoss DHP, Nibe, Thermia, Mitsubishi, Daikin, Panasonic), kylmätekniikan vianhakuoppaisiin (Danfoss Ref Tools, Sporlan 10-143), vikadiagnostiikan tutkimukseen (NIST SP 1087, Rossi & Braun, Li & Braun) ja maalampofoorumi.fi:n korjattuihin vikatapauksiin. Normaalialueet ovat `src/core/diagnose.js`:n `RULES`-taulukossa ja vikojen sormenjäljet lähteineen `FAULTS`-taulukossa.
+
+Diagnoosi on vikamalli. Jokaisella vialla on sormenjälki eli odotettu tila (matala, normaali, korkea) jokaiselle tunnusluvulle. Kaikkia havaintoja verrataan kaikkiin vikoihin kerralla (naiivi Bayes, mittausepävarmuus huomioiden). Sopiva havainto vahvistaa vikaa, ristiriitainen heikentää ja puuttuva ei vaikuta. Lähteen laji painottaa merkkiä: fysiikka, valmistaja ja usean lähteen vahvistama 1,0, tutkimus 0,9, yleinen päättely 0,8 ja yksittäinen foorumihavainto 0,6. Anturivika on oma hypoteesinsa jokaiselle lukemalle: sen alla lukeman varassa olevat tunnusluvut eivät kerro mitään, ja muiden odotetaan näyttävän tervettä. Yksi muista poikkeava lukema viittaa siis anturiin, ja useat yhdessä sormenjäljen mukaan liikkuvat lukemat prosessivikaan.
 
 Kylmäainetaulukot ja niiden generointi ovat peräisin [ViCare Heat Pump Card](https://github.com/fraatti/vicare-heatpump-card) -kortista (MIT).
 

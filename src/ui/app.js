@@ -4,11 +4,12 @@ import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
 import { analyse, CAUSES, RULES, limitOf } from "../core/diagnose.js";
 import { FIELDS, GROUPS, DEFAULT_REF, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
-import { SYMPTOMS, NODES } from "../data/symptoms.js";
+import { PRESETS, presetTraits } from "../data/presets.js";
+import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 
-export const VERSION = "0.1.1";
+export const VERSION = "0.2.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -16,15 +17,15 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", m: {}, sel: null };
+const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", preset: "", model: "", m: {}, sel: null };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, m: st.m })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, preset: st.preset, model: st.model, m: st.m })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "mode", "pUnit", "ex"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "mode", "pUnit", "ex", "preset", "model"]) if (typeof s[k] === "string") st[k] = s[k];
       if (s.m && typeof s.m === "object") st.m = s.m;
       return true;
     }
@@ -59,6 +60,10 @@ function applyTexts() {
 
 /* ---------- analysis view ---------- */
 function renderSetup() {
+  $("selPreset").innerHTML = `<option value="">${esc(t("setup.presetNone"))}</option>` + PRESETS.map((p) => `<option value="${p.id}" ${p.id === st.preset ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  $("inModel").value = st.model; $("inModel").placeholder = t("setup.modelPh");
+  const tl = Object.entries(presetTraits(st.preset)).map(([k, v]) => t("trait." + k, { v }));
+  $("traitNote").hidden = !tl.length; $("traitNote").textContent = tl.length ? t("setup.traits", { list: tl.join("; ") }) : "";
   $("selRef").innerHTML = REFRIGERANTS.map((k) => `<option ${k === st.ref ? "selected" : ""}>${k}</option>`).join("");
   $("segType").innerHTML = ["MLP", "VILP", "ILP"].map((k) => `<button type="button" aria-pressed="${k === st.type}" data-type="${k}" title="${esc(t("types." + k))}">${k}</button>`).join("");
   $("selMode").innerHTML = ["heat", "dhw"].map((k) => `<option value="${k}" ${k === st.mode ? "selected" : ""}>${esc(t("setup." + k))}</option>`).join("");
@@ -69,7 +74,7 @@ function renderSetup() {
 let R = null, XY = null;
 const stat = (k, x, f = {}) => {
   if (k === "dsh" && Number.isFinite(x)) {
-    const hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f);
+    const tr = presetTraits(st.preset), hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
     return x > hi + 10 || x < lo - 5 ? "bad" : x > hi || x < lo ? "warn" : "ok";
   }
   const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dta: [2.5, 7, 1.5, 9], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7] }[k];
@@ -79,7 +84,7 @@ const stat = (k, x, f = {}) => {
 
 function renderAnalysis() {
   const th = REF[st.ref];
-  R = analyse(th, coreInput(), { type: st.type, mode: st.mode });
+  R = analyse(th, coreInput(), { type: st.type, mode: st.mode, traits: presetTraits(st.preset) });
   const c = R.cyc, svg = $("mainChart");
   if (!c) {
     svg.innerHTML = "";
@@ -121,10 +126,14 @@ function renderDiag() {
   else if (R.healthy) h = `<h2>${esc(t("diag.healthy"))}</h2><p>${esc(t("diag.healthyText"))}</p><span class="badge ok">${esc(t("diag.healthyBadge"))}</span>`;
   else {
     const top = R.causes[0], ct = tr("cause." + top.id);
-    h = `<h2>${esc(t("diag." + R.confidence))}: <em>${esc(ct[0])}</em></h2>` +
-      `<ul class="why">${top.because.map((b) => `<li>${esc(t("rule." + b.id, { x: fmt(b.x, b.f === "eta" ? 2 : Math.abs(b.x) >= 20 ? 0 : 1), lim: fmt(b.lim, b.f === "eta" ? 2 : 0) }))}${b.est ? ` <small>(${esc(t("diag.estNote"))})</small>` : ""}</li>`).join("")}</ul>` +
+    const rules = top.because.filter((b) => b.id);
+    h = `<h2>${esc(t("diag." + R.confidence))}: <em>${esc(causeName(top))}</em></h2>` +
+      (rules.length ? `<ul class="why">${rules.map((b) => `<li>${esc(t("rule." + b.id, { x: fmt(b.x, b.f === "eta" ? 2 : Math.abs(b.x) >= 20 ? 0 : 1), lim: fmt(b.lim, b.f === "eta" ? 2 : 0) }))}${b.est ? ` <small>(${esc(t("diag.estNote"))})</small>` : ""}</li>`).join("")}</ul>` : "") +
+      (top.id === "sensor" ? sensorHtml(top) : "") +
+      `<p class="fit">${esc(t("diag.fit", { n: top.fit, of: top.of }))}${top.against.length ? ". " + esc(t("diag.against", { list: top.against.map((k) => t("fig." + k)).join(", ") })) : ""}</p>` +
+      (top.of <= 2 ? `<p class="note">${esc(t("diag.few"))}</p>` : "") +
       `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p><span class="who">${esc(t("diag.who"))}: ${esc(t("who." + top.who))}</span>` +
-      `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
+      `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share, name: causeName(c) }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
   }
   h += `<h3>${esc(t("diag.quality"))}</h3>`;
   const shown = R.checks.filter((c) => c.level !== "info" || c.id.endsWith("estimated"));
@@ -139,6 +148,23 @@ function renderDiag() {
   h += `<div class="actions"><a class="btn" href="#troubleshoot">${esc(t("diag.toSymptom"))}</a></div>`;
   $("diag").innerHTML = h;
 }
+/** Cause name; a sensor fault names the reading. */
+function causeName(c) {
+  const n = tr("cause." + c.id)[0];
+  if (c.id !== "sensor" || !c.field) return n;
+  // equally likely readings (swapped pair) are named together
+  const fs = (c.fields || [{ field: c.field, p: 1 }]).filter((x) => x.p >= 0.25).map((x) => fieldName(x.field));
+  return t("diag.sensorNamed", { cause: n, field: fs.join(", ") });
+}
+function sensorHtml(c) {
+  const f = FIELDS.find((x) => x.id === c.field), unit = f?.unit === "bar" ? " bar" : f?.unit ? " " + f.unit : " °C";
+  const x = st.m[c.field]?.v;
+  const many = (c.fields || []).filter((x) => x.p >= 0.25).length > 1;
+  let h = `<p><b>${esc(t("diag.sensorField", { field: many ? causeName(c).split(": ").pop() : fieldName(c.field) }))}</b>`;
+  if (!many && Number.isFinite(c.pred) && Number.isFinite(x)) h += ` ${esc(t("diag.sensorPred", { x: fmt(x, 1) + unit, pred: fmt(c.pred, 0) + unit, err: (c.err > 0 ? "+" : "") + fmt(c.err, 0) + (unit === " °C" ? " K" : unit) }))}`;
+  if (!c.because.length) h += ` ${esc(t("diag.sensorWhy"))}`;
+  return h + "</p>";
+}
 function fill(s, p) {
   return String(s).replace(/\{(\w+)\}/g, (_, k) => {
     const v = p[k];
@@ -146,7 +172,7 @@ function fill(s, p) {
   });
 }
 function candidates(list) {
-  return list.slice(0, 5).map((x, i) => `<div class="cause ${i ? "dim" : ""}"><b>${esc(tr("cause." + x.id)[0])}</b><span>${Math.round(x.p * 100)} %</span><div class="bar"><i style="width:${Math.round(x.p * 100)}%"></i></div></div>`).join("");
+  return list.slice(0, 5).map((x, i) => `<div class="cause ${i ? "dim" : ""}"><b>${esc(x.name || tr("cause." + x.id)[0])}</b><span>${Math.round(x.p * 100)} %</span><div class="bar"><i style="width:${Math.round(x.p * 100)}%"></i></div></div>`).join("");
 }
 
 function srcLabel(s) { return t("src." + s); }
@@ -256,13 +282,13 @@ function answer(i) {
     sy.hist.push([sy.node, {}]);
     sy.trail.push([sy.node, "skip"]);
     // without a reading the neutral (middle) answer's path is followed
-    sy.node = n.skip ?? (n.a[1] || n.a[0]).next;
+    sy.node = nextNode(n.skip ?? (n.a[1] || n.a[0]).next, st.type);
   } else {
     const a = n.a[i];
     for (const [k, w] of Object.entries(a.w)) sy.sc[k] = (sy.sc[k] || 0) + w;
     sy.hist.push([sy.node, a.w]);
     sy.trail.push([sy.node, i]);
-    sy.node = a.next;
+    sy.node = nextNode(a.next, st.type);
   }
   renderSymptom();
 }
@@ -277,7 +303,7 @@ function back() {
 
 /* ---------- about ---------- */
 function renderAbout() {
-  $("aboutBody").innerHTML = `<h2>${esc(t("about.title"))}</h2>${["p1", "p2", "p3", "p4", "data"].map((k) => `<p>${esc(t("about." + k))}</p>`).join("")}` +
+  $("aboutBody").innerHTML = `<h2>${esc(t("about.title"))}</h2>${["p1", "p2", "p2b", "p3", "p4", "data"].map((k) => `<p>${esc(t("about." + k))}</p>`).join("")}` +
     `<p class="note">${esc(t("app.draft"))}</p><p class="note">${esc(t("about.version", { v: VERSION }))} · <a href="https://github.com/fraatti/thermasense">${esc(t("about.source"))}</a></p>`;
 }
 
@@ -326,6 +352,14 @@ function bind() {
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (el.id === "selRef") { st.ref = el.value; save(); renderAnalysis(); }
+    else if (el.id === "selPreset") {
+      st.preset = el.value;
+      const p = PRESETS.find((x) => x.id === st.preset);
+      if (p?.ref) st.ref = p.ref;
+      if (p?.type && p.type !== st.type) { st.type = p.type; st.ex = ""; }
+      save(); route();
+    }
+    else if (el.id === "inModel") { st.model = el.value.slice(0, 80); save(); }
     else if (el.id === "selMode") { st.mode = el.value; save(); renderAnalysis(); }
     else if (el.id === "selEx") { if (el.value) { loadExample(el.value); save(); route(); } }
     else if (el.id === "selPU") { st.pUnit = el.value; save(); renderFields(); renderAnalysis(); }

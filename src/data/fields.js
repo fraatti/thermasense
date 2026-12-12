@@ -1,5 +1,5 @@
 /* Measurement fields. g: group (W heating side, S heat source, R refrigerant circuit, P pressures,
- * E power and flow). types: unit types where the field applies (all when missing). pt: cycle point.
+ * E power and flow, Z standstill readings). types: unit types where the field applies (all when missing). pt: cycle point.
  * unit: shown as placeholder. Names and locations: i18n "field.<id>". */
 export const FIELDS = [
   { id: "meno", g: "W", types: ["MLP", "VILP"] },
@@ -17,10 +17,18 @@ export const FIELDS = [
   { id: "lauh", g: "R", types: ["ILP"] },
   { id: "teho", g: "E", unit: "kW" },
   { id: "virtaus", g: "E", unit: "l/min", types: ["MLP", "VILP"] },
+  { id: "lvirtaus", g: "E", unit: "l/min", types: ["MLP"] },
   { id: "taaj", g: "E", unit: "Hz", types: ["VILP", "ILP"] },
   { id: "hp", g: "P", unit: "bar" },
   { id: "lp", g: "P", unit: "bar" },
+  // standstill: compressor off 30–60 min, pumps running; the pairs should read the same (research notes 4.2)
+  { id: "s_meno", g: "Z", types: ["MLP", "VILP"] },
+  { id: "s_paluu", g: "Z", types: ["MLP", "VILP"] },
+  { id: "s_lin", g: "Z", types: ["MLP"] },
+  { id: "s_lout", g: "Z", types: ["MLP"] },
 ];
-export const GROUPS = ["W", "S", "R", "E", "P"];
+/** Standstill pairs: [standstill a, standstill b, running reading corrected by the offset]. */
+export const STANDSTILL = [["s_meno", "s_paluu", "paluu"], ["s_lin", "s_lout", "lout"]];
+export const GROUPS = ["W", "S", "R", "E", "P", "Z"];
 export const DEFAULT_REF = { MLP: "R407C", VILP: "R410A", ILP: "R32" };
 export const fieldsFor = (type) => FIELDS.filter((f) => !f.types || f.types.includes(type));

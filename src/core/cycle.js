@@ -21,6 +21,8 @@ export const APPROACH = {
   sh: 5, sc: 3, etaIs: 0.65,
 };
 export const CP_WATER = 4.18; // kJ/(kg K), density taken as 1 kg/l
+/** Brine (ethanol or glycol about 28 %): kJ/(kg K) and kg/l, within about 5 %. */
+export const CP_BRINE = 3.9, RHO_BRINE = 0.97;
 
 const fin = Number.isFinite;
 const hyp = (...a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0));
@@ -131,6 +133,14 @@ export function analyseCycle(th, m, ctx) {
       put("cop", q / r.v("teho"), 0, false);
       put("eta", q / r.v("teho") / carnot, 0, lo.est || hi.est);
     }
+  }
+
+  // heat taken from the brine, and the energy balance condenser ≈ evaporator + electric power × 0.9
+  // (research notes 4.2: compressor losses 5–10 %)
+  if (fin(f.dtb) && r.has("lvirtaus")) {
+    const qe = (r.v("lvirtaus") / 60) * RHO_BRINE * CP_BRINE * f.dtb;
+    put("qEvap", qe, 0, false);
+    if (fin(f.q) && r.has("teho")) put("ebal", (f.q - qe - 0.9 * r.v("teho")) / f.q, 0, false);
   }
 
   const pts = [

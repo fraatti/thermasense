@@ -96,3 +96,79 @@ test("COP efficiency far below 0.3 counts fully (review)", () => {
   const f = r.fired.find((x) => x.id === "eta_low");
   assert.ok(f && f.s >= 0.6, JSON.stringify(f));
 });
+
+test("fault model: one reading that disagrees with consistent others points to its sensor, with the expected value", () => {
+  const base = { meno: S(35), paluu: S(28), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(2) };
+  const r = analyse(TH.R407C, { ...base, paluu: S(33.5) }, { type: "MLP" });
+  assert.equal(r.causes[0].id, "sensor");
+  assert.equal(r.causes[0].field, "paluu");
+  assert.ok(Math.abs(r.causes[0].err - 5.5) < 0.01, String(r.causes[0].err));
+  assert.equal(r.causes[0].against.length, 0);
+});
+
+test("fault model: readings that move together as a fingerprint predicts point to the process fault, not a sensor", () => {
+  const ex = EXAMPLES.find((e) => e.type === "MLP" && e.id === "undercharge");
+  const r = analyse(TH[ex.ref], ex.m, { type: "MLP" });
+  assert.equal(r.causes[0].id, "undercharge");
+  assert.equal(r.causes[0].fit, r.causes[0].of, JSON.stringify(r.causes[0]));
+  assert.ok(r.causes[0].of >= 6);
+  assert.ok((r.causes.find((c) => c.id === "sensor")?.share ?? 0) < 0.1);
+});
+
+test("fault model: no observation gives no diagnosis, and a contradiction is reported", () => {
+  const none = analyse(TH.R407C, { teho: S(2) }, { type: "MLP" });
+  assert.equal(none.causes.length, 0);
+  assert.equal(none.healthy, false);
+  // starved valve pattern, but the hot gas is cold: the valve stays top and the hot gas is named as not fitting txv_flood
+  const m = { meno: S(35), paluu: S(30), lin: S(3), lout: S(2.5), td: S(50), neste: S(28), imu: S(8) };
+  const r = analyse(TH.R407C, m, { type: "MLP" });
+  const flood = r.causes.find((c) => c.id === "txv_flood");
+  assert.ok(!flood || flood.against.length > 0, JSON.stringify(flood));
+});
+
+test("fault model: air side flow faults show in the air ΔT (indoor fan, outdoor fan)", () => {
+  const i = analyse(TH.R32, { huone: S(21), puhallus: S(62), ulko: S(0), ulkoout: S(-4), td: S(95) }, { type: "ILP" });
+  assert.equal(i.causes[0]?.id, "heat_flow", JSON.stringify(i.causes.map((c) => [c.id, c.p.toFixed(2)])));
+  const v = analyse(TH.R410A, { meno: S(35), paluu: S(29), ulko: S(2), ulkoout: S(-12), td: S(85) }, { type: "VILP" });
+  assert.equal(v.causes[0]?.id, "brine_flow", JSON.stringify(v.causes.map((c) => [c.id, c.p.toFixed(2)])));
+});
+
+test("symptom search: questions for other pump types are passed by", async () => {
+  const { NODES, nextNode } = await import("../src/data/symptoms.js");
+  assert.equal(nextNode("air1", "MLP"), "cop2");
+  assert.equal(nextNode("air1", "ILP"), "air1");
+  assert.equal(nextNode("hp5", "ILP"), "hp1");
+  assert.equal(nextNode("lp9", "VILP"), "lp3");
+  for (const [id, n] of Object.entries(NODES)) if (n.types) assert.ok(n.skip, `${id} needs a skip`);
+});
+
+test("presets: a superheat-type pump runs hot without being called undercharged, an EEV unit reads the charge from subcooling", async () => {
+  const { presetTraits } = await import("../src/data/presets.js");
+  const m = { meno: S(45), paluu: S(39), lin: S(3), lout: S(0), td: S(105), neste: S(43), imu: S(2) };
+  const plain = analyse(TH.R407C, m, { type: "MLP" });
+  const hot = analyse(TH.R407C, m, { type: "MLP", traits: presetTraits("lampoassa") });
+  assert.ok(!plain.healthy && plain.fired.some((x) => x.id === "dsh_high"), JSON.stringify(plain.fired));
+  assert.ok(hot.healthy, JSON.stringify(hot.causes.map((c) => [c.id, c.p.toFixed(2)])));
+  // high superheat alone, subcooling normal: with an EEV the charge is not suspected from the superheat
+  const sh = { meno: S(35), paluu: S(29), lin: S(3), lout: S(0), td: S(85), neste: S(31), imu: S(9) };
+  const eev = analyse(TH.R407C, sh, { type: "MLP", traits: presetTraits("viessmann") });
+  assert.notEqual(eev.causes[0]?.id, "undercharge");
+  // a pressure switch setting flags a suction pressure the unit could not run at
+  const th = TH.R407C;
+  const lp = analyse(th, { meno: S(35), paluu: S(29), lp: S(1.6) }, { type: "MLP", traits: presetTraits("thermia") });
+  assert.ok(lp.checks.some((c) => c.id === "lp_below_cutout"));
+});
+
+test("standstill offset corrects the running pair, and a heat balance mismatch is flagged", () => {
+  // return sensor reads 2 K low: at standstill supply 30.0, return 28.0; running ΔT 9 K looks high, really 7 K
+  const m = { meno: S(35), paluu: S(26), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(2), s_meno: S(30), s_paluu: S(28) };
+  const r = analyse(TH.R407C, m, { type: "MLP" });
+  assert.deepEqual(r.corrections.map((c) => c.field), ["paluu"]);
+  assert.ok(Math.abs(r.cyc.f.dtw - 7) < 1e-9, String(r.cyc.f.dtw));
+  assert.ok(r.checks.some((c) => c.id === "standstill_corrected"));
+  // condenser 20 l/min × 7 K = 9.8 kW, evaporator 25 l/min × 3 K = 4.7 kW, power 1.9 kW: 3.4 kW missing
+  const e = analyse(TH.R407C, { ...m, s_meno: undefined, s_paluu: undefined, paluu: S(28), virtaus: S(20), lvirtaus: S(25), teho: S(1.9) }, { type: "MLP" });
+  assert.ok(e.checks.some((c) => c.id === "energy_balance"), JSON.stringify(e.cyc.f.ebal));
+  const ok = analyse(TH.R407C, { ...m, s_meno: undefined, s_paluu: undefined, paluu: S(28), virtaus: S(20), lvirtaus: S(40), teho: S(2.2) }, { type: "MLP" });
+  assert.ok(!ok.checks.some((c) => c.id === "energy_balance"), JSON.stringify(ok.cyc.f.ebal));
+});
