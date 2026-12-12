@@ -40,8 +40,11 @@ function loadExample(id) {
   st.sel = null;
 }
 /** Measurements for the core: only fields of this unit type, pressures to bar(a). */
+const phases = () => (st.m.vaiheet?.v === 1 ? 1 : st.m.vaiheet?.v === 3 ? 3 : st.type === "ILP" ? 1 : 3);
+/** Fields shown for this unit type and number of phases. */
+const shownFields = () => fieldsFor(st.type).filter((f) => !f.ph || f.ph === phases());
 function coreInput() {
-  const ids = new Set(fieldsFor(st.type).map((f) => f.id)), m = {};
+  const ids = new Set(shownFields().map((f) => f.id)), m = { vaiheet: { v: phases(), src: "own" } };
   for (const [k, x] of Object.entries(st.m)) {
     if (!ids.has(k) || !x || !Number.isFinite(x.v) || x.src === "none") continue;
     m[k] = { v: (k === "hp" || k === "lp") && st.pUnit === "g" ? x.v + ATM : x.v, src: x.src };
@@ -75,7 +78,7 @@ const stat = (k, x, f = {}) => {
     const tr = {}, hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
     return x > hi + 10 || x < lo - 5 ? "bad" : x > hi || x < lo ? "warn" : "ok";
   }
-  const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dta: [2.5, 7, 1.5, 9], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7] }[k];
+  const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dta: [2.5, 7, 1.5, 9], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] }[k];
   if (!lim || !Number.isFinite(x)) return "";
   return x < lim[2] || x > lim[3] ? "bad" : x < lim[0] || x > lim[1] ? "warn" : "ok";
 };
@@ -124,7 +127,7 @@ function renderFigs(c) {
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
     fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dta", f.dta, "K") + fig("dti", f.dti, "K", 0) +
-    fig("q", f.q, "kW") + fig("pr", f.pr, "", 1);
+    fig("q", f.q, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
   renderCop(c);
 }
 
@@ -232,13 +235,14 @@ function rowHtml(f) {
     (miss || v.src === "own" ? `<div class="how">${esc(t(miss ? "missing" : "ownNote"))} <button type="button" class="lnk" data-how="${f.id}">${esc(t("measure"))} →</button></div>` : "") + `</div>`;
 }
 function renderFields() {
-  const fs = fieldsFor(st.type);
+  const fs = shownFields();
   let h = "";
   for (const g of GROUPS) {
     const list = fs.filter((f) => f.g === g);
     if (!list.length) continue;
     let inner = list.map(rowHtml).join("");
     if (g === "R") inner += `<div id="derived"></div>`;
+    if (g === "E") inner = `<div class="lbl phsel"><span>${esc(t("elec.phases"))}</span><div class="seg" role="group">${[1, 3].map((n) => `<button type="button" data-phases="${n}" aria-pressed="${phases() === n}" class="${phases() === n ? "on" : ""}">${esc(t("elec.ph" + n))}</button>`).join("")}</div></div>` + inner;
     if (g === "P") inner = `<label class="unit">${esc(t("pUnit.label"))} <select id="selPU"><option value="a" ${st.pUnit === "a" ? "selected" : ""}>${esc(t("pUnit.a"))}</option><option value="g" ${st.pUnit === "g" ? "selected" : ""}>${esc(t("pUnit.g"))}</option></select></label>` + inner;
     const open = g === "P" && (st.m.hp?.src !== "none" && Number.isFinite(st.m.hp?.v) || st.m.lp?.src !== "none" && Number.isFinite(st.m.lp?.v));
     h += g === "P" ? `<details class="grp" ${open ? "open" : ""}><summary>${esc(t("grp." + g))}</summary>${inner}</details>` : `<div class="grp"><h3>${esc(t("grp." + g))}</h3>${inner}</div>`;
@@ -370,6 +374,7 @@ function bind() {
     if (!b) return;
     const d = b.dataset;
     if (d.fam) { st.fam = { ...famOf(), [d.fam]: !famOf()[d.fam] }; save(); renderAnalysis(); return; }
+    if (d.phases) { st.m.vaiheet = { v: +d.phases, src: "own" }; save(); renderFields(); renderAnalysis(); return; }
     if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderCop(R.cyc); return; }
     if (d.type) {
       st.type = d.type;

@@ -15,6 +15,8 @@ export const RANGES = {
   huone: [5, 35], puhallus: [5, 70], td: [20, 150], neste: [-10, 70], imu: [-35, 40], hoyr: [-40, 25], lauh: [10, 75],
 };
 
+/** Readings the electric power rests on. */
+const EL = ["teho", "virta", "virta1", "virta2", "virta3", "jannite"];
 export function checkPlausibility(m, ctx, cyc) {
   const r = reader(m), out = [];
   const add = (id, level, fields, params = {}) => out.push({ id, level, fields, params });
@@ -77,8 +79,8 @@ export function checkPlausibility(m, ctx, cyc) {
     if (Number.isFinite(cyc.f.sh) && cyc.f.sh < -Math.max(1.5, cyc.u.sh)) add(cyc.lo.est ? "sh_negative_est" : "sh_negative", cyc.lo.est ? "warn" : "fault", cyc.lo.est ? ["imu"] : ["imu", cyc.lo.how], { x: cyc.f.sh });
     if (Number.isFinite(cyc.f.sc) && cyc.f.sc < -Math.max(1.5, cyc.u.sc)) add(cyc.hi.est ? "sc_negative_est" : "sc_negative", cyc.hi.est ? "warn" : "fault", cyc.hi.est ? ["neste"] : ["neste", cyc.hi.how], { x: cyc.f.sc });
     // heat balance: a mismatch over 25 % means a flow, power or temperature reading is wrong (Li, Yu & Braun 2011)
-    if (Number.isFinite(cyc.f.ebal) && Math.abs(cyc.f.ebal) > 0.25) add("energy_balance", "warn", ["virtaus", "lvirtaus", "teho"], { x: cyc.f.ebal * 100, q: cyc.f.q, qe: cyc.f.qEvap });
-    if (Number.isFinite(cyc.f.eta) && cyc.f.eta > 0.7) add("cop_impossible", "fault", ["virtaus", "teho"], { cop: cyc.f.cop, eta: cyc.f.eta });
+    if (Number.isFinite(cyc.f.ebal) && Math.abs(cyc.f.ebal) > 0.25) add("energy_balance", "warn", ["virtaus", "lvirtaus", ...EL], { x: cyc.f.ebal * 100, q: cyc.f.q, qe: cyc.f.qEvap });
+    if (Number.isFinite(cyc.f.eta) && cyc.f.eta > 0.7) add("cop_impossible", "fault", ["virtaus", ...EL], { cop: cyc.f.cop, eta: cyc.f.eta });
     if (cyc.lo.est) add("te_estimated", "info", [cyc.lo.how], { u: cyc.lo.u });
     if (cyc.hi.est) add("tc_estimated", "info", [cyc.hi.how], { u: cyc.hi.u });
   }

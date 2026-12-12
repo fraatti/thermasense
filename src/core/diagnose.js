@@ -70,6 +70,8 @@ export const RULES = [
   { id: "suc_above_brine", f: "sucMinusBrine", dir: "above", lim: 1, src: "S5" },
   { id: "td_residual_high", f: "tdRes", dir: "above", lim: 15, src: "Li & Braun, vianhaku 3.2" },
   { id: "eta_low", f: "eta", dir: "below", lim: 0.3, src: "vianhaku 3.2" },
+  // three-phase current unbalance (max − min) / mean: above about 10 % a winding, contact, fuse or soft starter fault
+  { id: "iunb_high", f: "iUnb", dir: "above", lim: 10, src: "NEMA MG 1; vianhaku cop5" },
   { id: "appr_cond_high", f: "apprCond", dir: "above", lim: 6, src: "vianhaku 3.1" },
   { id: "appr_evap_high", f: "apprEvap", dir: "above", lim: 8, src: "vianhaku 3.1" },
   { id: "appr_air_high", f: "apprAir", dir: "above", lim: 12, src: "vianhaku 3.1" },
@@ -129,7 +131,10 @@ export const FAULTS = {
     apprCond: "++", sc: "+", dsh: "-0", eta: "-0" } },
   // also a leaking four-way valve on air units: hot gas passes to the suction side (research notes 2, forum M07)
   compressor: { prior: 0.08, src: "study", ref: "Li & Braun; S1, S14; vianhaku 2", fp: {
-    tdRes: "++", eta: "--", dsh: "+", td: "++", dtw: "-", dtb: "-", dti: "-" } },
+    tdRes: "++", eta: "--", dsh: "+", td: "++", dtw: "-", dtb: "-", dti: "-", iUnb: "+0" } },
+  // a missing or weak phase (soft starter, contactor, fuse) or a winding fault: the phase currents differ
+  soft_starter: { prior: 0.02, src: "multi", ref: "vianhaku cop5; NEMA MG 1", fp: {
+    iUnb: "+++", eta: "-0", tdRes: "+0" } },
 };
 
 /** Pump type changes how common the faults are: air units have no brine circuit and the ILP no water circuit;
@@ -151,7 +156,7 @@ const MIN_LR = 3;
 export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme", "energy_balance", "standstill_offset"];
 
 /** Smallest margin that counts as clearly past a limit, in the feature's own unit. */
-const MIN_MARGIN = { eta: 0.02, pr: 0.2 };
+const MIN_MARGIN = { eta: 0.02, pr: 0.2, iUnb: 3 };
 export const limitOf = (rule, f, traits) => (typeof rule.lim === "function" ? rule.lim(f, traits || {}) : rule.lim);
 
 const fin = Number.isFinite;
@@ -204,7 +209,8 @@ function featureDeps(cyc) {
   return {
     dsh: ["td", ...H], td: ["td"], sh: ["imu", ...L], sc: ["neste", ...H], tdRes: ["td", "imu", ...H, ...L],
     dtw: ["meno", "paluu"], dtb: ["lin", "lout"], dta: ["ulko", "ulkoout"], dti: ["puhallus", "huone"],
-    sucMinusBrine: ["imu", "lin"], eta: ["virtaus", "teho", "meno", "paluu", ...(cyc?.copBasis?.fluid ? ["lin", "ulko", "puhallus"] : [...H, ...L])],
+    sucMinusBrine: ["imu", "lin"], iUnb: ["virta1", "virta2", "virta3"],
+    eta: ["virtaus", "teho", "virta", "virta1", "virta2", "virta3", "jannite", "meno", "paluu", ...(cyc?.copBasis?.fluid ? ["lin", "ulko", "puhallus"] : [...H, ...L])],
     apprCond: ["meno", ...H], apprEvap: ["lout", ...L], apprAir: ["ulko", ...L],
   };
 }

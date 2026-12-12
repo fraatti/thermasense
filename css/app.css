@@ -148,3 +148,4 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 .famchips .chip{font:inherit;font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--mut);cursor:pointer}
 .famchips .chip.on{color:var(--ink);border-color:currentColor}
 .famchips .chip.f-iso.on{color:var(--hot)}.famchips .chip.f-ise.on{color:var(--ise)}.famchips .chip.f-isd.on{color:var(--isd)}.famchips .chip.f-qual.on{color:var(--tpi)}
+.phsel{margin-bottom:8px}.phsel .seg{display:inline-flex;margin-top:4px}

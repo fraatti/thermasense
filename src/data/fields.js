@@ -15,7 +15,13 @@ export const FIELDS = [
   { id: "imu", g: "R", pt: 1 },
   { id: "hoyr", g: "R", pt: 4 },
   { id: "lauh", g: "R", types: ["ILP"] },
-  { id: "teho", g: "E", unit: "kW" },
+  // electric input from a clamp meter and a multimeter: one phase (current, phase–neutral voltage) or three
+  // (currents L1–L3, line voltage). ph: shown only with that number of phases (st.m.vaiheet)
+  { id: "virta", g: "E", unit: "A", ph: 1 },
+  { id: "virta1", g: "E", unit: "A", ph: 3 },
+  { id: "virta2", g: "E", unit: "A", ph: 3 },
+  { id: "virta3", g: "E", unit: "A", ph: 3 },
+  { id: "jannite", g: "E", unit: "V" },
   { id: "virtaus", g: "E", unit: "l/min", types: ["MLP", "VILP"] },
   { id: "lvirtaus", g: "E", unit: "l/min", types: ["MLP"] },
   { id: "taaj", g: "E", unit: "Hz", types: ["VILP", "ILP"] },

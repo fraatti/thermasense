@@ -20,6 +20,9 @@ export const APPROACH = {
   condRoom: 20, condRoomU: 5, // ILP sisäyksikkö: Tc ≈ huoneilma + 15…25 K
   sh: 5, sc: 3, etaIs: 0.65,
 };
+/** Power factor assumed when the electric power comes from current and voltage (inverter compressors with an input
+ *  filter 0.9–0.98, fixed speed motors 0.8–0.9), and the nominal voltages used when no voltage was measured. */
+export const POWER_FACTOR = 0.9, NOMINAL_V = { 1: 230, 3: 400 };
 /** Expected COP = factor × Carnot COP: supply–source temperatures 0.5, refrigerant temperatures 0.6 (as the HA card). */
 export const COP_FACTOR = { fluid: 0.5, ref: 0.6 };
 export const CP_WATER = 4.18; // kJ/(kg K), density taken as 1 kg/l
@@ -70,6 +73,23 @@ export function predictH2(th, p1, p2, T1) {
   return fin(h2s) ? h1 + (h2s - h1) / APPROACH.etaIs : NaN;
 }
 
+/** Electric input, kW: a measured power (teho, e.g. from the HA card) as such, else from a clamp meter's current and
+ *  the voltage: one phase P = U·I·cosφ, three phases P = √3·U·I·cosφ with the mean of the phase currents and the line
+ *  voltage. cosφ is assumed, so this power is an estimate. Also the current unbalance of three phases,
+ *  (max − min) / mean: a healthy three-phase compressor draws nearly equal currents. */
+export function electricPower(m) {
+  const r = reader(m);
+  if (r.has("teho")) return { P: r.v("teho"), est: false, unb: NaN };
+  const three = r.v("vaiheet") === 3 || ["virta2", "virta3"].some((k) => r.has(k));
+  const I = three ? ["virta1", "virta2", "virta3"].filter((k) => r.has(k)).map((k) => r.v(k)) : r.has("virta") ? [r.v("virta")] : [];
+  if (!I.length) return { P: NaN, est: true, unb: NaN };
+  const mean = I.reduce((a, b) => a + b, 0) / I.length;
+  const U = r.has("jannite") ? r.v("jannite") : NOMINAL_V[three ? 3 : 1];
+  const P = ((three ? Math.sqrt(3) : 1) * U * mean * POWER_FACTOR) / 1000;
+  const unb = three && I.length === 3 && mean > 0.5 ? (Math.max(...I) - Math.min(...I)) / mean : NaN;
+  return { P, est: true, unb };
+}
+
 /** Temperature differences that need no refrigerant state: heating, brine, outdoor air and indoor air ΔT.
  *  Used by the cycle and on their own when the cycle cannot be placed. */
 export function directFeatures(m) {
@@ -77,6 +97,8 @@ export function directFeatures(m) {
   for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dta", "ulko", "ulkoout"], ["dti", "puhallus", "huone"]]) {
     if (r.has(a) && r.has(b)) { f[k] = r.v(a) - r.v(b); u[k] = hyp(r.u(a), r.u(b)); }
   }
+  const e = electricPower(m);
+  if (fin(e.unb)) { f.iUnb = e.unb * 100; u.iUnb = 3; } // per cent
   return { f, u };
 }
 
@@ -139,13 +161,15 @@ export function analyseCycle(th, m, ctx) {
   put("carnot", carnot, 0, !fluid && (lo.est || hi.est));
   put("copExp", carnot * copFac, 0, !fluid && (lo.est || hi.est));
   if (fin(h2) && h2 > h1) put("copCycle", (h2 - h3) / (h2 - h1), 0, lo.est || hi.est || tdEst);
+  const el = electricPower(m);
+  put("pEl", el.P, 0, el.est);
   if (fin(f.dtw) && r.has("virtaus")) {
     const q = (r.v("virtaus") / 60) * CP_WATER * f.dtw;
     put("q", q, 0, false);
-    if (r.has("teho") && r.v("teho") > 0) {
-      put("cop", q / r.v("teho"), 0, false);
+    if (el.P > 0) {
+      put("cop", q / el.P, 0, el.est);
       // COP against the expected one, on the scale of the supply–source Carnot COP (healthy about 0.4–0.6)
-      put("eta", (q / r.v("teho") / (carnot * copFac)) * COP_FACTOR.fluid, 0, !fluid && (lo.est || hi.est));
+      put("eta", (q / el.P / (carnot * copFac)) * COP_FACTOR.fluid, 0, el.est || (!fluid && (lo.est || hi.est)));
     }
   }
 
@@ -154,7 +178,7 @@ export function analyseCycle(th, m, ctx) {
   if (fin(f.dtb) && r.has("lvirtaus")) {
     const qe = (r.v("lvirtaus") / 60) * RHO_BRINE * CP_BRINE * f.dtb;
     put("qEvap", qe, 0, false);
-    if (fin(f.q) && r.has("teho")) put("ebal", (f.q - qe - 0.9 * r.v("teho")) / f.q, 0, false);
+    if (fin(f.q) && el.P > 0) put("ebal", (f.q - qe - 0.9 * el.P) / f.q, 0, el.est);
   }
 
   const pts = [
