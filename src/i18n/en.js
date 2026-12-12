@@ -14,6 +14,7 @@ export default {
     dti: "Indoor air ΔT", pr: "Pressure ratio", cop: "COP", carnot: "Carnot COP", copExp: "Expected COP", eta: "COP against expected", q: "Heat output", copCycle: "Cycle COP",
     iUnb: "Phase current unbalance", pEl: "Electric power (estimate)", td: "Discharge temperature", tdRes: "Discharge against the prediction", sucMinusBrine: "Suction gas against incoming brine", apprCond: "Condensing against supply water", apprEvap: "Brine out against evaporating", apprAir: "Outdoor air against evaporating" },
   figx: {
+    hzScaled: "As the compressor frequency is given, the difference is scaled to the design speed of 60 Hz before it is judged: a small difference at a low frequency is modulation, not a fault.",
     sh: "The suction gas temperature above the evaporating temperature. Too little lets liquid into the compressor, too much points to undercharge or a starving expansion valve.",
     sc: "The liquid temperature below the condensing temperature (bubble point). Low points to undercharge, high to overcharge or a liquid line restriction.",
     dsh: "The hot gas temperature above the condensing temperature. The limit depends on the pressure ratio.",
@@ -144,7 +145,7 @@ export default {
     virta3: ["Phase conductor L3, the clamp around one conductor, same run as L1.", "Power and phase current unbalance."],
     jannite: ["Multimeter on AC at the unit's supply terminals: single phase between phase and neutral (about 230 V), three phases the line voltage between two phases (about 400 V). Left empty, the nominal voltage is used.", "For the electric power. The voltage scales the power directly, but the nominal value is usually within a few per cent."],
     teho: ["The meter's pulse LED with other large loads off: P [kW] = 3600 / (imp/kWh × seconds between pulses).", "COP and Carnot efficiency."],
-    taaj: ["The unit's service menu or a Home Assistant integration.", "An inverter hides a fault by raising the frequency: a lasting rise in the same conditions is a sign."],
+    taaj: ["The unit's service menu or a Home Assistant integration.", "The water, brine and air temperature differences are scaled to the design speed of 60 Hz, so a small difference at a low frequency reads as modulation, not a fault. An inverter hides a fault by raising the frequency: a lasting rise in the same conditions is a sign."],
     virtaus: ["Circulation pump display, a flow meter or the service menu.", "Heat output = flow × 4.18 × ΔT, giving the COP."],
     hp: ["The unit's own transmitter: look for high pressure or condensing temperature in the service or info menu. A manifold on the service valves is a job for a refrigeration technician. Choose in the row's menu whether the reading is bar(a), bar(g) or °C. For blends (R407C, R454C) a °C reading is taken at the middle of the glide.", "Condensing temperature directly, ±0.5 K."],
     lp: ["The unit's own transmitter: look for low pressure or evaporating temperature in the service or info menu. A manifold on the service valves is a job for a refrigeration technician. Choose in the row's menu whether the reading is bar(a), bar(g) or °C. A °C reading is taken as the dew point, as for superheat.", "Evaporating temperature directly, ±0.5 K."],

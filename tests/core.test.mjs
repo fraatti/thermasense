@@ -194,3 +194,10 @@ test("electric power from clamp meter currents; phase current unbalance points t
   const ok = analyse(TH.R407C, { ...base, virta1: S(3.0), virta2: S(3.1), virta3: S(3.05) }, { type: "MLP" });
   assert.ok(!ok.causes.some((c) => c.id === "soft_starter"));
 });
+
+test("compressor frequency: ΔTs are judged at the design speed (modulation is not a fault)", () => {
+  const m = (hz) => ({ meno: S(35), paluu: S(32.5), ulko: S(2), td: S(70), taaj: S(hz) });
+  const at = (hz) => analyse(TH.R410A, m(hz), { type: "VILP" });
+  assert.ok(at(30).fired.every((x) => x.id !== "dtw_low"), "30 Hz: 2.5 K is normal modulation");
+  assert.ok(at(90).fired.some((x) => x.id === "dtw_low"), "90 Hz: 2.5 K is too little output");
+});

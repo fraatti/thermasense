@@ -123,6 +123,8 @@ export function buildScenarios({ seed = 1, perCell = 3, refs = REFS, types = TYP
           const prm = unitParams({ etaIs: r.range(0.58, 0.72), shSet: r.range(3.5, 7), sc0: r.range(2.5, 6), valveMargin: r.range(1.3, 1.8) });
           const unit = sizeUnit(TH[ref], type, prm);
           const C = CONDITIONS[type], cond = { src: r.pick(C.src), sink: r.pick(C.sink) };
+          // inverter units at part, design and high speed (deterministic, so the random draws stay the same)
+          if (type !== "MLP") cond.hz = [35, 60, 85][(i + sev) % 3];
           const sim = simulate(unit, cond, { id: fault, sev });
           out.push({ ref, type, fault, sev, cond, prm, sim });
         }

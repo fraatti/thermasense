@@ -14,6 +14,7 @@ export default {
     dti: "Sisäyksikön ilma-ΔT", pr: "Painesuhde", cop: "COP", carnot: "Carnot-COP", copExp: "Odotettu COP", eta: "COP odotettuun nähden", q: "Lämpöteho", copCycle: "Kierron COP",
     iUnb: "Vaihevirtojen epätasaisuus", pEl: "Sähköteho (arvio)", td: "Kuumakaasu", tdRes: "Kuumakaasu ennusteeseen nähden", sucMinusBrine: "Imukaasu tulevaan liuokseen nähden", apprCond: "Lauhtuminen menoveteen nähden", apprEvap: "Liuos ulos höyrystymiseen nähden", apprAir: "Ulkoilma höyrystymiseen nähden" },
   figx: {
+    hzScaled: "Koska kompressorin taajuus on annettu, ero skaalataan nimellisnopeuteen 60 Hz ennen vertailua: pieni ero pienellä taajuudella on modulointia, ei vikaa.",
     sh: "Imukaasun lämpötila höyrystymislämpötilan yläpuolella. Pieni tulistus päästää nestettä kompressoriin, suuri kertoo vajauksesta tai paisuntaventtiilin kuristuksesta.",
     sc: "Nesteen lämpötila lauhtumislämpötilan (kuplapisteen) alapuolella. Pieni kertoo vajauksesta, suuri ylitäytöstä tai nesteahtaumasta.",
     dsh: "Kuumakaasun lämpötila lauhtumislämpötilan yläpuolella. Raja riippuu painesuhteesta.",
@@ -144,7 +145,7 @@ export default {
     virta3: ["Vaihejohdin L3, pihdit yhden johtimen ympärillä, sama käynti kuin L1.", "Teho ja vaihevirtojen epätasaisuus."],
     jannite: ["Yleismittari AC-alueella koneen syötön liittimistä: yksivaiheinen vaihe–nolla (noin 230 V), kolmivaiheinen pääjännite kahden vaiheen välillä (noin 400 V). Tyhjänä käytetään nimellisjännitettä.", "Sähkötehon laskentaan. Jännite vaikuttaa tehoon suoraan, mutta nimellisarvo riittää yleensä muutaman prosentin tarkkuuteen."],
     teho: ["Sähkömittarin pulssivalo, kun muut isot kuormat ovat pois: P [kW] = 3600 / (imp/kWh × sekunnit pulssien välillä).", "COP ja Carnot-hyvyysaste."],
-    taaj: ["Laitteen huoltovalikosta tai Home Assistant -integraatiosta.", "Invertteri peittää vian nostamalla taajuutta: pysyvä nousu samoissa oloissa on vian merkki."],
+    taaj: ["Laitteen huoltovalikosta tai Home Assistant -integraatiosta.", "Veden, liuoksen ja ilman lämpötilaerot skaalataan nimellisnopeuteen 60 Hz, joten pieni ero pienellä taajuudella näkyy modulointina eikä vikana. Invertteri peittää vian nostamalla taajuutta: pysyvä nousu samoissa oloissa on vian merkki."],
     virtaus: ["Kiertovesipumpun näyttö, virtausmittari tai laitteen huoltovalikko.", "Lämpöteho = virtaus × 4,18 × ΔT, josta COP."],
     hp: ["Koneen oma paineanturi: katso huolto- tai tietovalikosta korkeapaine tai lauhtumislämpötila. Huoltoventtiiliin liitettävä mittarisarja kuuluu kylmäalan ammattilaiselle. Valitse rivin valikosta, onko lukema bar(a), bar(g) vai °C. Seoskylmäaineilla (R407C, R454C) °C-lukema tulkitaan liukuman keskeltä.", "Lauhtumislämpötila suoraan, ±0,5 K."],
     lp: ["Koneen oma paineanturi: katso huolto- tai tietovalikosta matalapaine tai höyrystymislämpötila. Huoltoventtiiliin liitettävä mittarisarja kuuluu kylmäalan ammattilaiselle. Valitse rivin valikosta, onko lukema bar(a), bar(g) vai °C. °C-lukema tulkitaan kastepisteeksi, kuten tulistuksen laskussa.", "Höyrystymislämpötila suoraan, ±0,5 K."],

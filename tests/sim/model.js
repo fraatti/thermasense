@@ -122,7 +122,9 @@ function cycleAt(th, p1, p2, sh, sc, prm, x1 = 1) {
 export function simulate(unit, cond, fault = { id: "healthy", sev: 0 }) {
   const { th, type } = unit;
   const prm = { ...unit.params };
-  let UAc = unit.UAc, UAe = unit.UAe, Csink = unit.Csink, Csrc = unit.Csrc, K = unit.K;
+  // compressor speed: an inverter unit runs at cond.hz (60 = design); the electronic valve follows the flow
+  const spd = (cond.hz ?? 60) / 60;
+  let UAc = unit.UAc, UAe = unit.UAe, Csink = unit.Csink, Csrc = unit.Csrc, K = unit.K * spd;
   let charge = 1, flood = false, pNc = 0, scExtra = 0, dpLiq = 0;
   const s = fault.sev;
   switch (fault.id) {
@@ -164,7 +166,7 @@ export function simulate(unit, cond, fault = { id: "healthy", sev: 0 }) {
     const state = (te, sh, x1) => {
       const st = cycleAt(th, th.pDew(te), p2, sh, sc, prm, x1);
       st.tcSat = tcSat;
-      st.m = st.etaVol * unit.V * st.rho1;
+      st.m = st.etaVol * unit.V * spd * st.rho1;
       return st;
     };
     const evapRes = (st, sh) => {
@@ -220,7 +222,7 @@ export function simulate(unit, cond, fault = { id: "healthy", sev: 0 }) {
   else Object.assign(truth, { huone: tSink, puhallus: sinkOut });
   if (T.src === "brine") Object.assign(truth, { lin: tSrc, lout: srcOut });
   else Object.assign(truth, { ulko: tSrc, ulkoout: srcOut });
-  if (type !== "MLP") truth.taaj = 60;
+  if (type !== "MLP") truth.taaj = cond.hz ?? 60;
   const ok = fin(tc) && fin(st.T2) && fin(st.t0) && Qe > 0 && Qc > 0 && st.p2 > st.p1;
   return { ok, tc, te: st.t0, sh: st.sh, sc: st.sc, m: st.m, Qc, Qe, W, cop: Qc / W, truth, gauge: { hp: st.p2 - ATM, lp: st.p1 - ATM } };
 }

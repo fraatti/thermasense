@@ -201,16 +201,18 @@ function holdHeight() {
 function renderFigs(c) {
   const f = c.f, e = c.est;
   const info = figInfo(c);
-  const fig = (k, v, unit, d = 1, est = e[k]) => {
+  // the ΔT chips show the measured difference; their colour comes from the speed-scaled value the model uses
+  const m = coreInput(), raw = (a, b) => (m[a] && m[b] ? m[a].v - m[b].v : NaN);
+  const fig = (k, v, unit, d = 1, est = e[k], judged = v) => {
     if (!Number.isFinite(v)) return "";
     const x = info[k], inner = `<b>${fmt(v, d)}${unit ? " " + unit : ""}</b><span>${esc(t("fig." + k))}</span>`;
-    return x ? `<button type="button" class="fig ${stat(k, v, f)} ${est ? "est" : ""} ${copOpen === k ? "open" : ""}" data-cop="${k}" aria-expanded="${copOpen === k}" title="${esc(x.msg + "\n" + x.calc)}">${inner}</button>`
-      : `<div class="fig ${stat(k, v, f)} ${est ? "est" : ""}">${inner}</div>`;
+    return x ? `<button type="button" class="fig ${stat(k, judged, f)} ${est ? "est" : ""} ${copOpen === k ? "open" : ""}" data-cop="${k}" aria-expanded="${copOpen === k}" title="${esc(x.msg + "\n" + x.calc)}">${inner}</button>`
+      : `<div class="fig ${stat(k, judged, f)} ${est ? "est" : ""}">${inner}</div>`;
   };
   $("figs").innerHTML =
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
-    fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dti", f.dti, "K", 0) +
+    fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", raw("meno", "paluu"), "K", 1, e.dtw, f.dtw) + fig("dtb", raw("lin", "lout"), "K", 1, e.dtb, f.dtb) + fig("dti", raw("puhallus", "huone"), "K", 0, e.dti, f.dti) +
     fig("q", f.q, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
   renderCop(c);
 }
@@ -229,7 +231,10 @@ function figInfo(c) {
   if (Number.isFinite(f.sc)) out.sc = { msg: t("figx.sc") + " " + range("sc", "K"), calc: `Tc′ − T3 = ${n(c.tcB)} − ${n(p3.T)} = ${n(f.sc)} K` };
   if (Number.isFinite(f.dsh)) out.dsh = { msg: t("figx.dsh") + " " + range("dsh", "K"), calc: `T2 − Tc = ${n(p2.T)} − ${n(c.tc)} = ${n(f.dsh, 0)} K` };
   for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dti", "puhallus", "huone"]]) {
-    if (Number.isFinite(f[k]) && Number.isFinite(v(a)) && Number.isFinite(v(b))) out[k] = { msg: t("figx." + k) + " " + range(k, "K"), calc: `${fieldName(a)} − ${fieldName(b)} = ${n(v(a))} − ${n(v(b))} = ${n(f[k])} K` };
+    if (!Number.isFinite(f[k]) || !Number.isFinite(v(a)) || !Number.isFinite(v(b))) continue;
+    const d = v(a) - v(b), hz = f.hz;
+    out[k] = { msg: t("figx." + k) + " " + range(k, "K") + (Number.isFinite(hz) ? " " + t("figx.hzScaled") : ""),
+      calc: `${fieldName(a)} − ${fieldName(b)} = ${n(v(a))} − ${n(v(b))} = ${n(d)} K` + (Number.isFinite(hz) ? ` · × 60 / ${n(hz, 0)} Hz = ${n(f[k])} K` : "") };
   }
   if (Number.isFinite(f.pr)) out.pr = { msg: t("figx.pr"), calc: `p2 / p1 = ${n(c.p2, 2)} / ${n(c.p1, 2)} = ${n(f.pr)}` };
   if (Number.isFinite(f.iUnb)) {
