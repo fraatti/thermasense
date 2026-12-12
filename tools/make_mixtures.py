@@ -19,6 +19,7 @@ import sys
 
 import numpy as np
 import CoolProp
+from polyline import simplify
 from CoolProp.CoolProp import AbstractState, PyGuessesStructure
 
 from make_sat import check, sat_temps
@@ -174,28 +175,38 @@ def build(name, comps, mf):
 
     # isotherms: liquid (above the bubble pressure), the two-phase step, vapour down to 1 bar
     iso = []
-    for T_iso in range(-20, 121, 20):
+    for T_iso in range(-30, 121, 10):  # every 10 K, like tools/make_iso.py
         pts = []
         if T_iso <= t_top:
             lq, vp = sat_row(T_iso, 0), sat_row(T_iso, 1)
             pb, pd = lq[0], vp[0]
-            for q in np.geomspace(pmax * 1.05, pb, 6)[:-1]:  # from a little above the chart's top
-                pts.append([round(liq_h(float(q), T_iso), 1), round(float(q), 3)])
+            for q in np.geomspace(pmax * 1.05, pb * 1.002, 40):  # from a little above the chart's top
+                try:
+                    pts.append([round(liq_h(float(q), T_iso), 1), round(float(q), 3)])
+                except ValueError:
+                    pass
             pts.append([round(lq[1] + h_off, 1), round(pb, 3)])
             pts.append([round(vp[1] + h_off, 1), round(pd, 3)])
-            ps = np.geomspace(pd, 1.0, 15)[1:]
+            ps = np.geomspace(pd, 1.0, 160)[1:]
         else:
-            ps = np.geomspace(pmax * 1.05, 1.0, 24)  # supercritical: flashes that fail are skipped
+            ps = np.geomspace(pmax * 1.05, 1.0, 200)  # supercritical: flashes that fail are skipped
         for q in ps:
             try:
                 h, _, _ = gas_pt(float(q), T_iso)
                 pts.append([round(h, 1), round(float(q), 3)])
             except ValueError:
                 pass
+        # dense sampling, then only the points needed for a smooth line; liquid (with the bubble point) and
+        # vapour (from the dew point) separately, so the corners at the dome stay exact
+        if T_iso <= t_top:
+            nb = next(n for n, q in enumerate(pts) if q[1] == round(pb, 3))
+            pts = simplify(pts[: nb + 1]) + simplify(pts[nb + 1 :])
+        else:
+            pts = simplify(pts)
         iso.append([T_iso, pts])
 
     # isentropes and isochores in the vapour region, by bisection on gas (p, T) flashes
-    pgrid = [10 ** (k * math.log10(pmax) / 60) for k in range(61)]
+    pgrid = [10 ** (k * math.log10(pmax * 1.05) / 160) for k in range(161)]  # dense; simplified afterwards
 
     def solve(pb, fn, target, rising):
         if pb >= pc * 0.98:
@@ -228,27 +239,35 @@ def build(name, comps, mf):
         s_right = s_of(1.5, dew_T_at_p(1.5) + 120)
     except ValueError:
         s_right = s_hi + 0.3
-    ise = []
-    for s in nice_steps(min(s_lo, s_hi), max(s_right, s_hi), 10):
-        pts = []
+    def line(point):
+        """point(pb) -> h or None along pgrid; the start on the dew line found by bisection in p, then simplified."""
+        pts, prev = [], None
         for pb in pgrid:
-            h = solve(pb, s_of, s, True)
-            if h is not None and h <= hmax + 60:
-                pts.append([round(h, 1), round(pb, 3)])
-        if len(pts) >= 3:
-            ise.append([s, pts])
+            h = point(pb)
+            if h is None or h > hmax + 110:
+                if pts:
+                    break
+                prev = pb
+                continue
+            if not pts and prev is not None:
+                lo, hi = prev, pb
+                for _ in range(20):
+                    m = math.sqrt(lo * hi)
+                    if point(m) is None:
+                        lo = m
+                    else:
+                        hi = m
+                hb = point(hi)
+                if hb is not None:
+                    pts.append([round(hb, 1), round(hi, 3)])
+            pts.append([round(h, 1), round(pb, 3)])
+        return simplify(pts) if len(pts) >= 3 else []
+
+    ise = [[s, pts] for s in nice_steps(min(s_lo, s_hi), max(s_right, s_hi), 10) for pts in [line(lambda pb: solve(pb, s_of, s, True))] if pts]
     rho_lo = d_of(1.0, dew_T_at_p(1.0) + 100)
     rho_hi = sat_point(min(40, t_top), 1)[3]
-    isd = []
-    for rho in [v for v in (1, 1.5, 2, 3, 5, 7, 10, 15, 20, 30, 50, 70, 100, 150, 200) if rho_lo * 1.2 <= v <= rho_hi]:
-        pts = []
-        for pb in pgrid:
-            h = solve(pb, d_of, rho, False)
-            if h is not None and h <= hmax + 60:
-                pts.append([round(h, 1), round(pb, 3)])
-        if len(pts) >= 3:
-            isd.append([rho, pts])
-
+    isd = [[rho, pts] for rho in [v for v in (1, 1.5, 2, 3, 5, 7, 10, 15, 20, 30, 50, 70, 100, 150, 200) if rho_lo * 1.2 <= v <= rho_hi]
+           for pts in [line(lambda pb: solve(pb, d_of, rho, False))] if pts]
     print(name, "Tc", round(Tc, 1), "pc", round(pc, 2), "sat", len(sat), "tg", len(tg), "ise", [x[0] for x in ise], "isd", [x[0] for x in isd], file=sys.stderr)
     return {"tc": round(Tc, 1), "crit": [round(h_crit, 1), round(pc, 2)], "sat": sat, "sh": sh, "tg": tg, "vap": vap,
             "iso": iso, "svap": svap, "dvap": dvap, "ise": ise, "isd": isd}
@@ -258,3 +277,4 @@ R = json.load(open(PATH, encoding="utf-8"))
 for name, (comps, mf) in BLENDS.items():
     R[name] = build(name, comps, mf)
 open(PATH, "w", encoding="utf-8").write(json.dumps(R, separators=(",", ":")) + "\n")
+print("size", len(json.dumps(R, separators=(",", ":"))), file=sys.stderr)

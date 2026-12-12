@@ -14,7 +14,7 @@ const proj = (x, y, a, b) => {
 };
 const polyNear = (pts, x, y) => {
   let best = { d: Infinity };
-  for (let k = 1; k < pts.length; k++) { const q = proj(x, y, pts[k - 1], pts[k]); if (q.d < best.d) best = q; }
+  for (let k = 1; k < pts.length; k++) { if (!pts[k - 1] || !pts[k]) continue; const q = proj(x, y, pts[k - 1], pts[k]); if (q.d < best.d) best = q; }
   return best;
 };
 
@@ -79,7 +79,7 @@ export function explain(G, c, p2s, sel, svg, box) {
   const n = cycleNumbers(c, p2s), f = (v, d = 1) => fmt(v, d);
   const vals = { sh: f(c.f.sh), sc: f(c.f.sc), x: f(n.x4, 2), w: f(n.w, 0), qc: f(n.qc, 0), q0: f(n.q0, 0), ws: f(n.ws, 0), eta: f(n.eta * 100, 0), p: f(th.d.crit[1]) };
   const fill = (s, o) => esc(s).replace(/\{(\w+)\}/g, (_, k) => (k in o ? esc(o[k]) : ""));
-  const hl = (pts) => `<path d="${pts.map(([a, b], k) => `${k ? "L" : "M"}${a.toFixed(1)} ${b.toFixed(1)}`).join("")}" class="phhl"/>`;
+  const hl = (pts) => `<path d="${pts.map((q, k) => (q ? `${k && pts[k - 1] ? "L" : "M"}${q[0].toFixed(1)} ${q[1].toFixed(1)}` : "")).join("")}" class="phhl"/>`;
   let title = "", text = "", mark = "";
   if (id) {
     const [kind, key] = id.split(":");

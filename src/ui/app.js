@@ -118,12 +118,15 @@ let phSel = null, phLock = false, big = false;
 /* Line families on the chart: the user's choice, else isotherms, isentropes and quality lines (narrow: isotherms). */
 const FAMS = ["iso", "ise", "isd", "qual"];
 const famOf = () => st.fam || ((($("mainChart").clientWidth || 600) < 520) ? { iso: true } : { iso: true, ise: true, qual: true });
+/* Normal and clearly abnormal limits of the figures: [ok from, ok to, bad below, bad above]. */
+const LIM = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] };
+const dshLim = (f) => { const tr = {}; return [limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr), limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr)]; };
 const stat = (k, x, f = {}) => {
   if (k === "dsh" && Number.isFinite(x)) {
     const tr = {}, hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
     return x > hi + 10 || x < lo - 5 ? "bad" : x > hi || x < lo ? "warn" : "ok";
   }
-  const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] }[k];
+  const lim = LIM[k];
   if (!lim || !Number.isFinite(x)) return "";
   return x < lim[2] || x > lim[3] ? "bad" : x < lim[0] || x > lim[1] ? "warn" : "ok";
 };
@@ -197,13 +200,43 @@ function holdHeight() {
 
 function renderFigs(c) {
   const f = c.f, e = c.est;
-  const fig = (k, v, unit, d = 1, est = e[k]) => (Number.isFinite(v) ? `<div class="fig ${stat(k, v, f)} ${est ? "est" : ""}"><b>${fmt(v, d)}${unit ? " " + unit : ""}</b><span>${esc(t("fig." + k))}</span></div>` : "");
+  const info = figInfo(c);
+  const fig = (k, v, unit, d = 1, est = e[k]) => {
+    if (!Number.isFinite(v)) return "";
+    const x = info[k], inner = `<b>${fmt(v, d)}${unit ? " " + unit : ""}</b><span>${esc(t("fig." + k))}</span>`;
+    return x ? `<button type="button" class="fig ${stat(k, v, f)} ${est ? "est" : ""} ${copOpen === k ? "open" : ""}" data-cop="${k}" aria-expanded="${copOpen === k}" title="${esc(x.msg + "\n" + x.calc)}">${inner}</button>`
+      : `<div class="fig ${stat(k, v, f)} ${est ? "est" : ""}">${inner}</div>`;
+  };
   $("figs").innerHTML =
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
     fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dti", f.dti, "K", 0) +
     fig("q", f.q, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
   renderCop(c);
+}
+
+/* Explanation of a figure chip: what it is, its normal range and the calculation with the values used, so a
+ * yellow or red chip says why (and a wrong input shows in the numbers). */
+function figInfo(c) {
+  const f = c.f, out = {}, n = (v, d = 1) => fmt(v, d), m = coreInput(), v = (k) => m[k]?.v;
+  const range = (k, u) => {
+    const l = k === "dsh" ? dshLim(f) : LIM[k];
+    return k === "dsh" ? t("figx.rangeDsh", { a: n(l[0], 0), b: n(l[1], 0), u })
+      : t(k === "iUnb" ? "figx.rangeMax" : "figx.range", { a: n(l[0], 0), b: n(l[1], 0), c: n(l[2], 1), d: n(l[3], 0), u });
+  };
+  const [p1, p2, p3] = c.pts;
+  if (Number.isFinite(f.sh)) out.sh = { msg: t("figx.sh") + " " + range("sh", "K"), calc: `T1 − Te = ${n(p1.T)} − (${n(c.t0)}) = ${n(f.sh)} K` };
+  if (Number.isFinite(f.sc)) out.sc = { msg: t("figx.sc") + " " + range("sc", "K"), calc: `Tc′ − T3 = ${n(c.tcB)} − ${n(p3.T)} = ${n(f.sc)} K` };
+  if (Number.isFinite(f.dsh)) out.dsh = { msg: t("figx.dsh") + " " + range("dsh", "K"), calc: `T2 − Tc = ${n(p2.T)} − ${n(c.tc)} = ${n(f.dsh, 0)} K` };
+  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dti", "puhallus", "huone"]]) {
+    if (Number.isFinite(f[k]) && Number.isFinite(v(a)) && Number.isFinite(v(b))) out[k] = { msg: t("figx." + k) + " " + range(k, "K"), calc: `${fieldName(a)} − ${fieldName(b)} = ${n(v(a))} − ${n(v(b))} = ${n(f[k])} K` };
+  }
+  if (Number.isFinite(f.pr)) out.pr = { msg: t("figx.pr"), calc: `p2 / p1 = ${n(c.p2, 2)} / ${n(c.p1, 2)} = ${n(f.pr)}` };
+  if (Number.isFinite(f.iUnb)) {
+    const I = ["virta1", "virta2", "virta3"].map(v), mean = I.reduce((a, b) => a + b, 0) / 3;
+    out.iUnb = { msg: t("figx.iUnb") + " " + range("iUnb", "%"), calc: `(${n(Math.max(...I), 2)} − ${n(Math.min(...I), 2)}) / ${n(mean, 2)} = ${n(f.iUnb, 0)} %` };
+  }
+  return out;
 }
 
 /* COP chips: Carnot, expected, cycle and measured COP. A tap shows what the value is and its calculation
@@ -230,13 +263,13 @@ function copInfo(c) {
 function renderCop(c) {
   const info = copInfo(c), e = c.est, f = c.f;
   const keys = ["carnot", "copExp", "copCycle", "cop", "eta"].filter((k) => info[k]);
-  if (!keys.length) { $("cops").innerHTML = ""; return; }
-  if (copOpen && !info[copOpen]) copOpen = null;
+  if (!keys.length && !(copOpen && figInfo(c)[copOpen])) { $("cops").innerHTML = ""; return; }
+  if (copOpen && !info[copOpen] && !figInfo(c)[copOpen]) copOpen = null;
   const chip = (k) => {
     const x = info[k], d = k === "eta" ? 2 : 1;
     return `<button type="button" class="fig cop ${stat(k, x.v, f)} ${e[k] ? "est" : ""} ${copOpen === k ? "open" : ""}" data-cop="${k}" aria-expanded="${copOpen === k}" title="${esc(x.msg + "\n" + x.calc)}"><b>${fmt(x.v, d)}</b><span>${esc(t("fig." + k))}</span></button>`;
   };
-  const o = copOpen && info[copOpen];
+  const o = copOpen && (info[copOpen] || figInfo(c)[copOpen]);
   $("cops").innerHTML = `<div class="figs">${keys.map(chip).join("")}</div>` +
     (o ? `<p class="copinfo"><b>${esc(t("fig." + copOpen))}:</b> ${esc(o.msg)}<br><code>${esc(o.calc)}</code></p>` : "") +
     (info.copCycle ? `<p class="note">${esc(t("figx.note"))}</p>` : "");
@@ -488,7 +521,7 @@ function bind() {
     if (b.id === "bigBtn") { setBig(!big); return; }
     if (d.fam) { st.fam = { ...famOf(), [d.fam]: !famOf()[d.fam] }; save(); renderAnalysis(); return; }
     if (d.phases) { st.m.vaiheet = { v: +d.phases, src: "own" }; save(); renderFields(); renderAnalysis(); return; }
-    if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderCop(R.cyc); return; }
+    if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderFigs(R.cyc); return; }
     if (d.type) {
       st.type = d.type;
       // an example is swapped for the same example of the new type; own values are kept (coreInput
