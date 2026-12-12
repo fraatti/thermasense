@@ -96,3 +96,39 @@ test("COP efficiency far below 0.3 counts fully (review)", () => {
   const f = r.fired.find((x) => x.id === "eta_low");
   assert.ok(f && f.s >= 0.6, JSON.stringify(f));
 });
+
+test("fault model: one reading that disagrees with consistent others points to its sensor, with the expected value", () => {
+  const base = { meno: S(35), paluu: S(28), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(2) };
+  const r = analyse(TH.R407C, { ...base, paluu: S(33.5) }, { type: "MLP" });
+  assert.equal(r.causes[0].id, "sensor");
+  assert.equal(r.causes[0].field, "paluu");
+  assert.ok(Math.abs(r.causes[0].err - 5.5) < 0.01, String(r.causes[0].err));
+  assert.equal(r.causes[0].against.length, 0);
+});
+
+test("fault model: readings that move together as a fingerprint predicts point to the process fault, not a sensor", () => {
+  const ex = EXAMPLES.find((e) => e.type === "MLP" && e.id === "undercharge");
+  const r = analyse(TH[ex.ref], ex.m, { type: "MLP" });
+  assert.equal(r.causes[0].id, "undercharge");
+  assert.equal(r.causes[0].fit, r.causes[0].of, JSON.stringify(r.causes[0]));
+  assert.ok(r.causes[0].of >= 6);
+  assert.ok((r.causes.find((c) => c.id === "sensor")?.share ?? 0) < 0.1);
+});
+
+test("fault model: no observation gives no diagnosis, and a contradiction is reported", () => {
+  const none = analyse(TH.R407C, { teho: S(2) }, { type: "MLP" });
+  assert.equal(none.causes.length, 0);
+  assert.equal(none.healthy, false);
+  // starved valve pattern, but the hot gas is cold: the valve stays top and the hot gas is named as not fitting txv_flood
+  const m = { meno: S(35), paluu: S(30), lin: S(3), lout: S(2.5), td: S(50), neste: S(28), imu: S(8) };
+  const r = analyse(TH.R407C, m, { type: "MLP" });
+  const flood = r.causes.find((c) => c.id === "txv_flood");
+  assert.ok(!flood || flood.against.includes("sh"), JSON.stringify(flood));
+});
+
+test("fault model: air units never get a brine fault and the ILP no heating-flow fault", () => {
+  const v = analyse(TH.R410A, { meno: S(40), paluu: S(27), ulko: S(2), td: S(100) }, { type: "VILP" });
+  assert.ok(!v.causes.some((c) => c.id === "brine_flow"));
+  const i = analyse(TH.R32, { huone: S(21), puhallus: S(30), ulko: S(0), td: S(110) }, { type: "ILP" });
+  assert.ok(!i.causes.some((c) => c.id === "heat_flow" || c.id === "brine_flow"));
+});

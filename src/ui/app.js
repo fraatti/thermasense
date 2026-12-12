@@ -8,7 +8,7 @@ import { SYMPTOMS, NODES } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 
-export const VERSION = "0.1.1";
+export const VERSION = "0.2.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -121,10 +121,14 @@ function renderDiag() {
   else if (R.healthy) h = `<h2>${esc(t("diag.healthy"))}</h2><p>${esc(t("diag.healthyText"))}</p><span class="badge ok">${esc(t("diag.healthyBadge"))}</span>`;
   else {
     const top = R.causes[0], ct = tr("cause." + top.id);
-    h = `<h2>${esc(t("diag." + R.confidence))}: <em>${esc(ct[0])}</em></h2>` +
-      `<ul class="why">${top.because.map((b) => `<li>${esc(t("rule." + b.id, { x: fmt(b.x, b.f === "eta" ? 2 : Math.abs(b.x) >= 20 ? 0 : 1), lim: fmt(b.lim, b.f === "eta" ? 2 : 0) }))}${b.est ? ` <small>(${esc(t("diag.estNote"))})</small>` : ""}</li>`).join("")}</ul>` +
+    const rules = top.because.filter((b) => b.id);
+    h = `<h2>${esc(t("diag." + R.confidence))}: <em>${esc(causeName(top))}</em></h2>` +
+      (rules.length ? `<ul class="why">${rules.map((b) => `<li>${esc(t("rule." + b.id, { x: fmt(b.x, b.f === "eta" ? 2 : Math.abs(b.x) >= 20 ? 0 : 1), lim: fmt(b.lim, b.f === "eta" ? 2 : 0) }))}${b.est ? ` <small>(${esc(t("diag.estNote"))})</small>` : ""}</li>`).join("")}</ul>` : "") +
+      (top.id === "sensor" ? sensorHtml(top) : "") +
+      `<p class="fit">${esc(t("diag.fit", { n: top.fit, of: top.of }))}${top.against.length ? ". " + esc(t("diag.against", { list: top.against.map((k) => t("fig." + k)).join(", ") })) : ""}</p>` +
+      (top.of <= 2 ? `<p class="note">${esc(t("diag.few"))}</p>` : "") +
       `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p><span class="who">${esc(t("diag.who"))}: ${esc(t("who." + top.who))}</span>` +
-      `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
+      `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share, name: causeName(c) }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
   }
   h += `<h3>${esc(t("diag.quality"))}</h3>`;
   const shown = R.checks.filter((c) => c.level !== "info" || c.id.endsWith("estimated"));
@@ -139,6 +143,23 @@ function renderDiag() {
   h += `<div class="actions"><a class="btn" href="#troubleshoot">${esc(t("diag.toSymptom"))}</a></div>`;
   $("diag").innerHTML = h;
 }
+/** Cause name; a sensor fault names the reading. */
+function causeName(c) {
+  const n = tr("cause." + c.id)[0];
+  if (c.id !== "sensor" || !c.field) return n;
+  // equally likely readings (swapped pair) are named together
+  const fs = (c.fields || [{ field: c.field, p: 1 }]).filter((x) => x.p >= 0.25).map((x) => fieldName(x.field));
+  return t("diag.sensorNamed", { cause: n, field: fs.join(", ") });
+}
+function sensorHtml(c) {
+  const f = FIELDS.find((x) => x.id === c.field), unit = f?.unit === "bar" ? " bar" : f?.unit ? " " + f.unit : " °C";
+  const x = st.m[c.field]?.v;
+  const many = (c.fields || []).filter((x) => x.p >= 0.25).length > 1;
+  let h = `<p><b>${esc(t("diag.sensorField", { field: many ? causeName(c).split(": ").pop() : fieldName(c.field) }))}</b>`;
+  if (!many && Number.isFinite(c.pred) && Number.isFinite(x)) h += ` ${esc(t("diag.sensorPred", { x: fmt(x, 1) + unit, pred: fmt(c.pred, 0) + unit, err: (c.err > 0 ? "+" : "") + fmt(c.err, 0) + (unit === " °C" ? " K" : unit) }))}`;
+  if (!c.because.length) h += ` ${esc(t("diag.sensorWhy"))}`;
+  return h + "</p>";
+}
 function fill(s, p) {
   return String(s).replace(/\{(\w+)\}/g, (_, k) => {
     const v = p[k];
@@ -146,7 +167,7 @@ function fill(s, p) {
   });
 }
 function candidates(list) {
-  return list.slice(0, 5).map((x, i) => `<div class="cause ${i ? "dim" : ""}"><b>${esc(tr("cause." + x.id)[0])}</b><span>${Math.round(x.p * 100)} %</span><div class="bar"><i style="width:${Math.round(x.p * 100)}%"></i></div></div>`).join("");
+  return list.slice(0, 5).map((x, i) => `<div class="cause ${i ? "dim" : ""}"><b>${esc(x.name || tr("cause." + x.id)[0])}</b><span>${Math.round(x.p * 100)} %</span><div class="bar"><i style="width:${Math.round(x.p * 100)}%"></i></div></div>`).join("");
 }
 
 function srcLabel(s) { return t("src." + s); }
@@ -277,7 +298,7 @@ function back() {
 
 /* ---------- about ---------- */
 function renderAbout() {
-  $("aboutBody").innerHTML = `<h2>${esc(t("about.title"))}</h2>${["p1", "p2", "p3", "p4", "data"].map((k) => `<p>${esc(t("about." + k))}</p>`).join("")}` +
+  $("aboutBody").innerHTML = `<h2>${esc(t("about.title"))}</h2>${["p1", "p2", "p2b", "p3", "p4", "data"].map((k) => `<p>${esc(t("about." + k))}</p>`).join("")}` +
     `<p class="note">${esc(t("app.draft"))}</p><p class="note">${esc(t("about.version", { v: VERSION }))} · <a href="https://github.com/fraatti/thermasense">${esc(t("about.source"))}</a></p>`;
 }
 

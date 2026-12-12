@@ -1,10 +1,16 @@
-/* Fault diagnosis from cycle features (sign patterns of research notes chapters 2 and 3.3, forum rules
+/* Fault diagnosis as a fault model (research notes chapters 2, 3 and 4; lampopumput.info matrix; forum rules
  * S1–S21 of maalampofoorumi-vikatapaukset.json).
  *
- * Each rule looks at one feature. It fires when the value is past its limit; when it is past the limit by
- * more than its uncertainty it counts fully, otherwise half. Features that rest on an estimated
- * evaporating or condensing temperature count 0.6. Rules add weight to causes; the shares of the total are
- * shown as relative likelihoods, not certainties.
+ * Every fault has a fingerprint: the expected state (low / normal / high) of every feature the app can
+ * compute. All available observations are compared with all faults at once. An observation that fits a
+ * fingerprint strengthens that fault and one that contradicts it weakens it; a missing observation changes
+ * nothing but leaves the result less certain. Each fingerprint entry carries its source, and weaker sources
+ * (a single forum observation) count less than physics, manufacturers or several agreeing sources.
+ *
+ * A sensor fault is one fault among the others, one hypothesis per reading: under it that reading says
+ * nothing and everything else is expected to look healthy. One reading that disagrees with the rest therefore
+ * points to its sensor, while several readings that move together the way a fingerprint predicts point to a
+ * process fault (research notes 4.2, "odotusmalli").
  */
 import { analyseCycle, expectedCycle, directFeatures } from "./cycle.js";
 import { checkPlausibility, suspectFields } from "./plausibility.js";
@@ -28,51 +34,96 @@ export const CAUSES = {
   controls: { who: "service" },
 };
 
-/** Rule table. dir: "above" | "below" the limit. Weights per cause. src: where the rule comes from. */
+/** Normal bands of the features. dir: "above" | "below" marks the high or low edge; src: where it comes from.
+ *  The ids name the deviation in the texts (i18n rule.<id>). */
 export const RULES = [
   // Discharge superheat against the reference of a healthy cycle of this refrigerant in these conditions
   // (compression 65 %, SH 5 K): R32 runs some 30 K hotter than R407C, R290/R134a/R454C about 10 K cooler.
   // The upper limit never goes below S1's 40 K (Thermia R407C). The reference is pessimistic for units that
   // cool the compressor (injection, EEV), so the lower limit stays at 15 K and only drops for the cool fluids.
-  { id: "dsh_high", f: "dsh", dir: "above", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(40, f.dshRef + 5) : 40), w: { undercharge: 2, txv_starved: 1, compressor: 0.7 }, src: "S1, vianhaku 2" },
+  { id: "dsh_high", f: "dsh", dir: "above", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(40, f.dshRef + 5) : 40), src: "S1, vianhaku 2" },
   // low hot gas: liquid reaching the compressor, but also almost no mass flow (valve stuck shut, S4, forum C09/C27)
   // or a loose sensor (A01, A03); the plausibility view asks for a surface reading
-  { id: "dsh_low", f: "dsh", dir: "below", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(8, Math.min(15, f.dshRef - 15)) : 15), w: { txv_flood: 1.5, txv_starved: 0.8, sensor: 0.8 }, src: "vianhaku 2, S4, A01" },
+  { id: "dsh_low", f: "dsh", dir: "below", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(8, Math.min(15, f.dshRef - 15)) : 15), src: "vianhaku 2, S4, A01" },
   // 115 °C is already a fault for R407C/R410A (forum C23, C26); for hot-running fluids such as R32 the limit
   // follows the healthy discharge temperature in these conditions (Tc + dshRef) plus a 10 K margin
-  { id: "td_high", f: "td", dir: "above", lim: (f) => (Number.isFinite(f.tc) && Number.isFinite(f.dshRef) ? Math.max(115, f.tc + f.dshRef + 10) : 115), w: { undercharge: 1, compressor: 0.5, heat_flow: 0.5 }, src: "S6, Copeland ZH, C23" },
-  { id: "sh_high", f: "sh", dir: "above", lim: 10, w: { undercharge: 1.5, txv_starved: 1.5, liquid_restriction: 0.5 }, src: "vianhaku 2, Sporlan 10-143" },
-  { id: "sh_low", f: "sh", dir: "below", lim: 2.5, w: { txv_flood: 2.5 }, src: "vianhaku 2, S21" },
-  { id: "sc_low", f: "sc", dir: "below", lim: 2, w: { undercharge: 2.5 }, src: "vianhaku 2" },
-  { id: "sc_high", f: "sc", dir: "above", lim: 10, w: { overcharge: 1.5, liquid_restriction: 1.5 }, src: "vianhaku 2" },
-  { id: "dtw_high", f: "dtw", dir: "above", lim: 10, w: { heat_flow: 3 }, src: "S2, S2b, S12" },
-  { id: "dtw_low", f: "dtw", dir: "below", lim: 3, w: { undercharge: 0.5, compressor: 0.7 }, src: "vianhaku 3.2" },
-  { id: "dtb_high", f: "dtb", dir: "above", lim: 5, w: { brine_flow: 3 }, src: "S4" },
-  { id: "dtb_low", f: "dtb", dir: "below", lim: 1.5, w: { undercharge: 1, txv_starved: 1, compressor: 0.5 }, src: "S4" },
-  { id: "dta_low", f: "dta", dir: "below", lim: 1.5, w: { undercharge: 1, txv_starved: 0.5 }, src: "vianhaku 3, omat mittaukset 10" },
-  { id: "dti_low", f: "dti", dir: "below", lim: 12, w: { undercharge: 1, compressor: 0.5 }, src: "omat mittaukset 9" },
-  { id: "suc_above_brine", f: "sucMinusBrine", dir: "above", lim: 1, w: { txv_starved: 1.5, undercharge: 0.5 }, src: "S5" },
-  { id: "td_residual_high", f: "tdRes", dir: "above", lim: 15, w: { compressor: 1.5, undercharge: 1 }, src: "Li & Braun, vianhaku 3.2" },
-  { id: "eta_low", f: "eta", dir: "below", lim: 0.3, w: { compressor: 1, undercharge: 1 }, src: "vianhaku 3.2" },
-  { id: "appr_cond_high", f: "apprCond", dir: "above", lim: 6, w: { condenser_fouling: 2, overcharge: 0.5 }, src: "vianhaku 3.1" },
-  { id: "appr_evap_high", f: "apprEvap", dir: "above", lim: 8, w: { evaporator_fouling: 1.5, undercharge: 1, txv_starved: 1 }, src: "vianhaku 3.1" },
-  { id: "appr_air_high", f: "apprAir", dir: "above", lim: 12, w: { evaporator_fouling: 1.5, undercharge: 1, txv_starved: 1 }, src: "vianhaku 3.1" },
+  { id: "td_high", f: "td", dir: "above", lim: (f) => (Number.isFinite(f.tc) && Number.isFinite(f.dshRef) ? Math.max(115, f.tc + f.dshRef + 10) : 115), src: "S6, Copeland ZH, C23" },
+  { id: "sh_high", f: "sh", dir: "above", lim: 10, src: "vianhaku 2, Sporlan 10-143" },
+  { id: "sh_low", f: "sh", dir: "below", lim: 2.5, src: "vianhaku 2, S21" },
+  { id: "sc_low", f: "sc", dir: "below", lim: 2, src: "vianhaku 2" },
+  { id: "sc_high", f: "sc", dir: "above", lim: 10, src: "vianhaku 2" },
+  { id: "dtw_high", f: "dtw", dir: "above", lim: 10, src: "S2, S2b, S12" },
+  { id: "dtw_low", f: "dtw", dir: "below", lim: 3, src: "vianhaku 3.2" },
+  { id: "dtb_high", f: "dtb", dir: "above", lim: 5, src: "S4" },
+  { id: "dtb_low", f: "dtb", dir: "below", lim: 1.5, src: "S4" },
+  { id: "dta_low", f: "dta", dir: "below", lim: 1.5, src: "vianhaku 3, omat mittaukset 10" },
+  { id: "dti_low", f: "dti", dir: "below", lim: 12, src: "omat mittaukset 9" },
+  { id: "suc_above_brine", f: "sucMinusBrine", dir: "above", lim: 1, src: "S5" },
+  { id: "td_residual_high", f: "tdRes", dir: "above", lim: 15, src: "Li & Braun, vianhaku 3.2" },
+  { id: "eta_low", f: "eta", dir: "below", lim: 0.3, src: "vianhaku 3.2" },
+  { id: "appr_cond_high", f: "apprCond", dir: "above", lim: 6, src: "vianhaku 3.1" },
+  { id: "appr_evap_high", f: "apprEvap", dir: "above", lim: 8, src: "vianhaku 3.1" },
+  { id: "appr_air_high", f: "apprAir", dir: "above", lim: 12, src: "vianhaku 3.1" },
 ];
-/** Combination rules: extra weight when the pattern of two features is distinctive. */
-export const COMBOS = [
-  // hot gas high and heating ΔT large: heating flow, not the refrigerant circuit (S2)
-  { id: "combo_flow", all: ["dsh_high", "dtw_high"], w: { heat_flow: 2, undercharge: -1.5, compressor: -0.5 } },
-  // superheat and subcooling both high: restriction in the liquid line, not undercharge (vianhaku 2)
-  { id: "combo_restriction", all: ["sh_high", "sc_high"], w: { liquid_restriction: 3, undercharge: -2 } },
-  // hot gas high with small subcooling: classic undercharge
-  { id: "combo_undercharge", all: ["dsh_high", "sc_low"], w: { undercharge: 2 } },
-  // superheat high with normal subcooling: the valve starves the evaporator, the charge is fine (Sporlan 10-143)
-  { id: "combo_txv_sc_ok", all: ["sh_high"], ok: ["sc"], w: { txv_starved: 1.5, undercharge: -1 } },
-  // cold hot gas and almost no heat from the brine: hardly any refrigerant flows (S4, lampopumput.info)
-  { id: "combo_no_flow", all: ["dsh_low", "dtb_low"], w: { txv_starved: 2, compressor: 1, txv_flood: -2 } },
-  // cold hot gas with no superheat: liquid floods back
-  { id: "combo_flood", all: ["dsh_low", "sh_low"], w: { txv_flood: 1.5, txv_starved: -1, sensor: -0.5 } },
-];
+
+
+/** Expected state of a feature under a fault, as probabilities of [low, normal, high]. */
+const CODE = {
+  "++": [0.02, 0.13, 0.85], "+": [0.05, 0.35, 0.6], "+0": [0.05, 0.55, 0.4],
+  0: [0.03, 0.94, 0.03],
+  "-0": [0.4, 0.55, 0.05], "-": [0.6, 0.35, 0.05], "--": [0.85, 0.13, 0.02],
+  "±": [0.2, 0.1, 0.7], "?": [1 / 3, 1 / 3, 1 / 3],
+};
+/** How much a fingerprint entry counts by the kind of its source (exponent of its likelihood). */
+export const SOURCE_WEIGHT = { phys: 1, mfr: 1, multi: 1, study: 0.9, general: 0.8, forum: 0.6 };
+/** Features that repeat another one (td and the residual both follow the discharge superheat) count less. */
+const FEATURE_WEIGHT = { td: 0.5, tdRes: 0.6 };
+
+/**
+ * Fingerprints. prior: how common the fault is among units brought to diagnosis (forum case counts, Danfoss
+ * DHP and Weigert 2022: most alarms come from the water or brine side). fp: feature → code or [code, source
+ * kind]; a feature that is not listed is expected normal. src: the kind of the fault's sources by default.
+ */
+export const FAULTS = {
+  healthy: { prior: 0.22, src: "phys", fp: {} },
+  undercharge: { prior: 0.12, src: "multi", ref: "vianhaku 2, 3.3; lampopumput.info 1; S6", fp: {
+    dsh: "++", td: "+", sh: "+", sc: "--", dtw: "-0", dtb: "-0", dta: "-0", dti: "-", sucMinusBrine: "+0",
+    tdRes: "+0", eta: "-", apprEvap: "+", apprAir: "+" } },
+  overcharge: { prior: 0.03, src: "multi", ref: "vianhaku 2; lampopumput.info 2", fp: {
+    dsh: "-0", sh: "-0", sc: "++", apprCond: "+", eta: "-0" } },
+  heat_flow: { prior: 0.1, src: "multi", ref: "S2, S12; vianhaku 2; Danfoss DHP", fp: {
+    dtw: "++", dsh: "+", td: "+0", apprCond: "+0", sc: "+0" } },
+  condenser_fouling: { prior: 0.04, src: "general", ref: "vianhaku 2, 3.1", fp: {
+    apprCond: "++", dsh: "+0", td: "+0", sc: "-0", eta: "-0" } },
+  brine_flow: { prior: 0.08, src: "multi", ref: "S4; vianhaku 2; lampopumput.info 6", fp: {
+    dtb: "++", dsh: "+", td: "+0", sh: "+0", apprEvap: "+0" } },
+  evaporator_fouling: { prior: 0.05, src: "general", ref: "vianhaku 2, 3.1", fp: {
+    apprEvap: "++", apprAir: "++", dta: "-0", dsh: "+0", eta: "-0" } },
+  liquid_restriction: { prior: 0.03, src: "multi", ref: "vianhaku 2; Sporlan 10-143", fp: {
+    sh: "++", sc: "++", dsh: "+", dtw: "-0", dtb: "-0", apprEvap: "+" } },
+  // a starving valve either overheats the gas or, nearly shut, passes so little that the hot gas goes cold
+  // (forum C09, C27): the discharge superheat may sit at either end
+  txv_starved: { prior: 0.1, src: "multi", ref: "Sporlan 10-143; S4, S5, S9; Danfoss TEV", fp: {
+    sh: "++", sc: "+0", dsh: ["±", "forum"], td: "+", dtb: "-", dta: "-", sucMinusBrine: "++", apprEvap: "+",
+    apprAir: "+", eta: "-0" } },
+  txv_flood: { prior: 0.04, src: "multi", ref: "Sporlan 10-143; vianhaku 2; lampopumput.info 4", fp: {
+    sh: "--", dsh: "--", sc: "-0", tdRes: "-0" } },
+  compressor: { prior: 0.08, src: "study", ref: "Li & Braun; S1, S14; vianhaku 2", fp: {
+    tdRes: "++", eta: "--", dsh: "+", td: "++", dtw: "-", dtb: "-", dti: "-" } },
+};
+
+/** Pump type changes how common the faults are: air units have no brine circuit and the ILP no water circuit;
+ *  their leaks (flare joints) are the most common refrigerant fault and their valves are mostly electronic,
+ *  while the outdoor coil frosts and fouls (lampopumput.info 1 and 6, forum S16, research notes 3.3). */
+const TYPE_PRIOR = {
+  MLP: { evaporator_fouling: 0.5 },
+  VILP: { brine_flow: 0, undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5 },
+  ILP: { brine_flow: 0, heat_flow: 0, undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5, condenser_fouling: 1.5 },
+};
+/** Prior of one reading being wrong (forum: sensor faults are about a tenth of the cases). */
+const SENSOR_PRIOR = 0.02;
+/** Bayes factor for a sensor hypothesis from the plausibility checks on its reading. */
+const CHECK_FACTOR = { fault: 60, warn: 2.5 };
 /** Plausibility warnings that ask for a check reading: they make a sensor fault a candidate. */
 export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme"];
 
@@ -80,15 +131,73 @@ export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme"];
 const MIN_MARGIN = { eta: 0.02, pr: 0.2 };
 export const limitOf = (rule, f) => (typeof rule.lim === "function" ? rule.lim(f) : rule.lim);
 
-function evalRule(rule, lim, x, unc, est) {
-  if (!Number.isFinite(x) || !Number.isFinite(lim)) return 0;
-  const over = rule.dir === "above" ? x - lim : lim - x;
-  if (over <= 0) return 0;
-  const s = over > Math.max(unc, MIN_MARGIN[rule.f] ?? 0.5) ? 1 : 0.5;
-  return est ? s * 0.6 : s;
+const fin = Number.isFinite;
+const phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
+function erf(x) { // Abramowitz–Stegun 7.1.26, |error| < 1.5e-7
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x >= 0 ? y : -y;
 }
 
-/** Complete analysis: cycle, plausibility, features without suspect sensors, ranked causes. */
+/** Observed state of every feature: probabilities of [low, normal, high] given the value and its uncertainty. */
+function observe(f, u, est) {
+  const obs = {};
+  for (const rule of RULES) {
+    const x = f[rule.f];
+    if (!fin(x)) continue;
+    const lim = limitOf(rule, f);
+    if (!fin(lim)) continue;
+    const o = (obs[rule.f] ||= { f: rule.f, x, est: !!est[rule.f], lo: null, hi: null, p: [0, 1, 0] });
+    const sd = Math.max(u[rule.f] ?? 0, MIN_MARGIN[rule.f] ?? 0.5) / 2;
+    if (rule.dir === "above") { o.hi = { rule, lim }; o.p[2] = phi((x - lim) / sd); }
+    else { o.lo = { rule, lim }; o.p[0] = phi((lim - x) / sd); }
+    o.p[1] = Math.max(0, 1 - o.p[0] - o.p[2]);
+  }
+  for (const o of Object.values(obs)) o.state = o.p.indexOf(Math.max(...o.p));
+  return obs;
+}
+
+/** Expected [low, normal, high] of a feature under a fault, folded onto the sides the feature has. */
+function expect(fault, o) {
+  const e = fault.fp[o.f] ?? 0;
+  const [code, kind] = Array.isArray(e) ? e : [e, fault.src];
+  const q = CODE[code].slice();
+  if (!o.lo) { q[1] += q[0]; q[0] = 0; }
+  if (!o.hi) { q[1] += q[2]; q[2] = 0; }
+  return { q, w: (SOURCE_WEIGHT[kind] ?? 1) * (FEATURE_WEIGHT[o.f] ?? 1) };
+}
+const match = (q, p) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2];
+
+/** Readings each feature rests on (hi/lo: the reading that placed the condensing or evaporating side). */
+function featureDeps(cyc) {
+  const H = cyc?.hi ? [cyc.hi.how] : [], L = cyc?.lo ? [cyc.lo.how] : [];
+  return {
+    dsh: ["td", ...H], td: ["td"], sh: ["imu", ...L], sc: ["neste", ...H], tdRes: ["td", "imu", ...H, ...L],
+    dtw: ["meno", "paluu"], dtb: ["lin", "lout"], dta: ["ulko", "ulkoout"], dti: ["puhallus", "huone"],
+    sucMinusBrine: ["imu", "lin"], eta: ["virtaus", "teho", "meno", "paluu", ...H, ...L],
+    apprCond: ["meno", ...H], apprEvap: ["lout", ...L], apprAir: ["ulko", ...L],
+  };
+}
+
+/** What a healthy unit would read at a sensor, from the other readings; NaN when it cannot be told. */
+function predictReading(k, m, cyc, ctx) {
+  const v = (x) => (m[x] && fin(m[x].v) ? m[x].v : NaN);
+  switch (k) {
+    case "td": return cyc ? cyc.T2pred : NaN;
+    case "imu": return cyc ? cyc.t0 + 5 : NaN;
+    case "neste": return cyc ? cyc.tcB - 3 : NaN;
+    case "meno": return v("paluu") + 7;
+    case "paluu": return v("meno") - 7;
+    case "lin": return v("lout") + 3.5;
+    case "lout": return v("lin") - 3.5;
+    case "ulkoout": return v("ulko") - 4;
+    case "lauh": return v("meno") + 3;
+    case "hoyr": return ctx.type === "MLP" ? v("lout") - 4 : v("ulko") - 8;
+    default: return NaN;
+  }
+}
+
+/** Complete analysis: cycle, plausibility, observations and every fault hypothesis ranked. */
 export function analyse(th, m, ctx) {
   const cyc0 = analyseCycle(th, m, ctx);
   const checks = checkPlausibility(m, ctx, cyc0);
@@ -98,47 +207,105 @@ export function analyse(th, m, ctx) {
   const cycF = suspects.size ? analyseCycle(th, m2, ctx) : cyc0;
   const cyc = cycF || cyc0;
   const ghost = expectedCycle(th, m2, ctx) || expectedCycle(th, m, ctx);
-  const res = { cyc, cyc0, checks, suspects, ghost, fired: [], causes: [], healthy: false };
+  const res = { cyc, cyc0, checks, suspects, ghost, fired: [], causes: [], healthy: false, obs: {} };
   // without a cycle the temperature differences and the hot gas reading are still judged
   const base = cycF || { ...directFeatures(m2), est: {} };
   const f = { ...base.f }, u = { ...base.u }, est = { ...(base.est || {}) };
-  if (m2.td && Number.isFinite(m2.td.v)) { f.td = m2.td.v; u.td = 0.7; est.td = false; }
-  const score = {};
-  const fired = [];
-  for (const rule of RULES) {
-    const lim = limitOf(rule, f);
-    const s = evalRule(rule, lim, f[rule.f], u[rule.f] ?? 0, est[rule.f]);
-    if (!s) continue;
-    fired.push({ id: rule.id, f: rule.f, x: f[rule.f], lim, ref: f.dshRef, s, est: !!est[rule.f], src: rule.src });
-    for (const [c, w] of Object.entries(rule.w)) score[c] = (score[c] || 0) + w * s;
+  if (m2.td && fin(m2.td.v)) { f.td = m2.td.v; u.td = 0.7; est.td = false; }
+  const obs = observe(f, u, est), list = Object.values(obs);
+  res.obs = obs;
+  res.fired = list.filter((o) => o.state !== 1).map((o) => {
+    const side = o.state === 2 ? o.hi : o.lo;
+    return { id: side.rule.id, f: o.f, x: o.x, lim: side.lim, ref: f.dshRef, s: o.p[o.state], est: o.est, src: side.rule.src };
+  });
+
+  // log-likelihood of every process fault over all observations
+  const H = [];
+  const healthyTerm = {};
+  for (const o of list) { const { q, w } = expect(FAULTS.healthy, o); healthyTerm[o.f] = w * Math.log(match(q, o.p)); }
+  const tp = TYPE_PRIOR[ctx.type] || {};
+  for (const [id, fault] of Object.entries(FAULTS)) {
+    const prior = fault.prior * (tp[id] ?? 1);
+    if (!prior) continue;
+    let ll = Math.log(prior);
+    const terms = {};
+    for (const o of list) { const { q, w } = expect(fault, o); terms[o.f] = w * Math.log(match(q, o.p)); ll += terms[o.f]; }
+    H.push({ id, ll, terms });
   }
-  const ids = new Set(fired.map((x) => x.id));
-  const okFeature = (k) => Number.isFinite(f[k]) && !fired.some((r) => r.f === k);
-  for (const c of COMBOS) {
-    if (!c.all.every((id) => ids.has(id))) continue;
-    if (c.ok && !c.ok.every(okFeature)) continue;
-    for (const [k, w] of Object.entries(c.w)) score[k] = (score[k] || 0) + w;
-    fired.push({ id: c.id, combo: true });
+  // one hypothesis per reading: the reading is wrong, the features resting on it say nothing, the rest is healthy
+  const deps = featureDeps(cycF);
+  const flagged = {};
+  for (const c of checks) for (const k of c.fields) {
+    const lv = c.level === "fault" ? "fault" : VERIFY_WARNINGS.includes(c.id) ? "warn" : null;
+    if (lv && (flagged[k] !== "fault")) flagged[k] = lv;
   }
-  // a fault found by the plausibility check is itself a cause
-  const nFault = checks.filter((c) => c.level === "fault").length;
-  if (nFault) score.sensor = (score.sensor || 0) + 2 + nFault;
-  const nVerify = checks.filter((c) => VERIFY_WARNINGS.includes(c.id)).length;
-  if (nVerify) score.sensor = (score.sensor || 0) + nVerify;
-  const pos = Object.entries(score).filter(([, w]) => w > 0.05);
-  const tot = pos.reduce((s, [, w]) => s + w, 0);
-  res.causes = pos
-    .sort((a, b) => b[1] - a[1])
-    .map(([id, w]) => ({
-      id, share: w / tot, weight: w, who: CAUSES[id]?.who,
-      because: fired.filter((r) => !r.combo && RULES.find((x) => x.id === r.id).w[id] > 0),
+  const readings = new Set([...Object.keys(m).filter((k) => m[k] && fin(m[k].v))]);
+  for (const k of readings) {
+    let ll = Math.log(SENSOR_PRIOR) + (flagged[k] ? Math.log(CHECK_FACTOR[flagged[k]]) : 0);
+    const terms = {};
+    for (const o of list) {
+      const hit = (deps[o.f] || []).includes(k);
+      terms[o.f] = hit ? Math.log(match(CODE["?"], o.p)) : healthyTerm[o.f];
+      ll += terms[o.f];
+    }
+    const pred = predictReading(k, m2, cycF, ctx);
+    H.push({ id: "sensor", field: k, ll, terms, pred, err: fin(pred) ? m[k].v - pred : NaN });
+  }
+
+  // posterior
+  const mx = Math.max(...H.map((h) => h.ll));
+  for (const h of H) h.post = Math.exp(h.ll - mx);
+  const tot = H.reduce((s, h) => s + h.post, 0);
+  for (const h of H) h.post /= tot;
+  const pHealthy = H.find((h) => h.id === "healthy").post;
+  res.pHealthy = pHealthy;
+
+  // sensor hypotheses are shown as one cause, named by the most likely reading
+  const sens = H.filter((h) => h.id === "sensor").sort((a, b) => b.post - a.post);
+  const byCause = H.filter((h) => h.id !== "healthy" && h.id !== "sensor");
+  if (sens.length) byCause.push({ ...sens[0], post: sens.reduce((s, h) => s + h.post, 0), sensors: sens.slice(0, 3) });
+  const faultMass = byCause.reduce((s, h) => s + h.post, 0) || 1;
+
+  const describe = (h) => {
+    const fault = h.id === "sensor" ? null : FAULTS[h.id];
+    const fit = [], against = [], because = [];
+    for (const o of list) {
+      if (h.id === "sensor" && (deps[o.f] || []).includes(h.field)) continue;
+      const q = fault ? expect(fault, o).q : expect(FAULTS.healthy, o).q;
+      const qs = q[o.state], mt = match(q, o.p);
+      if (mt >= 0.3) fit.push(o.f); else if (mt < 0.15) against.push(o.f);
+      const qh = expect(FAULTS.healthy, o).q[o.state];
+      if (fault && o.state !== 1 && qs > qh) {
+        const side = o.state === 2 ? o.hi : o.lo;
+        because.push({ id: side.rule.id, f: o.f, x: o.x, lim: side.lim, ref: f.dshRef, est: o.est, src: side.rule.src });
+      }
+    }
+    if (h.id === "sensor") {
+      for (const c of checks) if (c.fields.includes(h.field) && (c.level === "fault" || VERIFY_WARNINGS.includes(c.id))) because.push({ check: c.id, field: h.field, est: false });
+    }
+    const n = fit.length + against.length + list.filter((o) => !fit.includes(o.f) && !against.includes(o.f) && !(h.id === "sensor" && (deps[o.f] || []).includes(h.field))).length;
+    return { fit: fit.length, of: n, against, because };
+  };
+
+  res.causes = byCause
+    .sort((a, b) => b.post - a.post)
+    .filter((h) => h.post / faultMass > 0.01)
+    .map((h) => ({
+      id: h.id, p: h.post, share: h.post / faultMass, who: CAUSES[h.id]?.who,
+      ...describe(h),
+      ...(h.id === "sensor" ? { field: h.field, pred: h.pred, err: h.err, fields: h.sensors.map((s) => ({ field: s.field, p: s.post / h.post, err: s.err })) } : {}),
     }));
-  res.fired = fired;
-  res.healthy = !!cyc0 && !res.causes.length;
+  // when nothing points away from a healthy unit there is no diagnosis; without a cycle it cannot be called
+  // healthy either, only "not enough data"
+  if (pHealthy >= (res.causes[0]?.p ?? 0)) {
+    res.alternatives = res.causes; res.causes = [];
+    res.healthy = !!cyc0;
+    if (res.healthy) res.healthyFit = describe(H.find((h) => h.id === "healthy"));
+  }
   const top = res.causes[0];
   if (top) {
     const anyEst = top.because.some((b) => b.est);
-    res.confidence = top.weight >= 4 && top.share >= 0.5 && !anyEst ? "likely" : top.weight >= 2.5 ? "probable" : "possible";
+    res.confidence = top.p >= 0.6 && top.of >= 3 && !anyEst ? "likely" : top.p >= 0.35 ? "probable" : "possible";
   }
   return res;
 }

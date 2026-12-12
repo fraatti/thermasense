@@ -89,6 +89,10 @@ Dev-joukon säännöt on johdettu osin samoista ketjuista (esim. S2 ← C13, S7 
 
 Kuumakaasun absoluuttinen raja on vähintään 115 °C ja nousee kylmäaineen terveen kuumakaasulämpötilan mukaan (Tc + dshRef + 10 K), jotta R32-kone ei hälytä turhaan. R407C:llä pelkkä 120 °C:n lukema (C23, C26) laukaisee säännön, mikä sopii myös Lämpöässän 120 °C:n katkaisurajaan.
 
+### 0.2.0: vikamalli
+
+Sääntöpisteytys korvattiin vikamallilla (sormenjäljet, lähdepainot, anturivika yhtenä hypoteesina). Osumat ovat samat kuin 0.1.1:ssä: reported top-1 4/28 ja top-3 7/28, completed 9/28 ja 14/28, oirehaku 14/25 ja 20/25, anturiviat 11 merkitty. Baseline pysyy ennallaan. Hyöty on selityksessä (montako havaintoa sopii, mikä on ristiriidassa) ja siinä, että muista poikkeava yksittäinen lukema nimetään anturiviaksi arvioidun virheen kanssa.
+
 Ei korjattu, ehdotuksia:
 - **Kompressori vs. vaje**: lisää kenttä kompressorin virralle tai tehon nousulle ja vie kuumakaasupuu kysymykseen "onko virta tai taajuus noussut" (cop3). Ilman tätä C10, C11 ja C26 jäävät korkeintaan top-3:een.
 - **Näkölasi** (kuplii tai vaahtoaa): kysymys LP- ja kuumakaasupuuhun. Vahva vajeen merkki C23:ssa ja C24:ssä, mutta kaikissa koneissa ei ole näkölasia ja kosteusilmaisin vanhenee.
