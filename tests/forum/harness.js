@@ -13,7 +13,7 @@ const data = JSON.parse(readFileSync(new URL("../../src/data/refrigerants.json",
 export const TH = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, new Thermo(k, v)]));
 
 /** Anchors for the "completed" mode: a typical operating point, used only to place the cycle. */
-export const DEFAULT_FILL = { MLP: { meno: 35, lout: 0 }, VILP: { meno: 35, ulko: 2 } };
+export const DEFAULT_FILL = { MLP: { meno: 35, lout: 0 }, VILP: { meno: 35, ulko: 2 }, ILP: { huone: 21, ulko: 2 } };
 
 const S = (v) => ({ v, src: "sensor" });
 const fin = Number.isFinite;
@@ -27,17 +27,26 @@ const fin = Number.isFinite;
 export function buildMeasurements(c, mode) {
   const f = c.facts || {}, th = TH[c.ref], type = c.type || "MLP";
   const m = {};
-  for (const k of ["meno", "paluu", "lin", "lout", "td", "imu", "neste", "hoyr", "ulko"]) if (fin(f[k])) m[k] = S(f[k]);
+  for (const k of ["meno", "paluu", "lin", "lout", "td", "imu", "neste", "hoyr", "ulko", "ulkoout", "huone", "puhallus", "teho", "virtaus", "taaj"])
+    if (fin(f[k])) m[k] = S(f[k]);
   if (fin(f.lpg)) m.lp = S(f.lpg + ATM);
   if (fin(f.hpg)) m.hp = S(f.hpg + ATM);
+  // saturation temperatures read from a gauge scale (cases-ext.js): evaporating on the dew line, condensing on the bubble line
+  if (fin(f.te) && !m.lp) m.lp = S(th.pDew(f.te));
+  if (fin(f.tc) && !m.hp) m.hp = S(th.pBub(f.tc));
   const filled = [];
   if (mode === "completed") {
     const fill = { ...DEFAULT_FILL[type], ...(c.fill || {}) };
     const need = (k) => !m[k];
     // supply water is needed for the high side unless a pressure is known; also the anchor of dtw/tdOverSupply
-    if (need("meno") && (!m.hp || fin(f.dtw) || fin(f.tdOverSupply))) { m.meno = S(fill.meno); filled.push("meno"); }
+    if (type === "ILP") {
+      if (need("huone") && !m.hp) { m.huone = S(fill.huone); filled.push("huone"); }
+    } else if (need("meno") && (!m.hp || fin(f.dtw) || fin(f.tdOverSupply))) { m.meno = S(fill.meno); filled.push("meno"); }
+    if (type !== "MLP" && need("ulko") && !m.lp) { m.ulko = S(fill.ulko); filled.push("ulko"); }
     if (type === "MLP" && need("lout") && (!m.lp || fin(f.dtb))) {
       if (fin(f.dtb) && m.lin) m.lout = S(m.lin.v - f.dtb);
+      // brine in known: a typical 3 K brine ΔT, so that the fill does not invent a brine fault
+      else if (m.lin) { m.lout = S(m.lin.v - 3); filled.push("lout"); }
       else { m.lout = S(fill.lout); filled.push("lout"); }
     }
   }
@@ -93,8 +102,9 @@ export const hitAt = (ranked, expect, k) => !!ranked && ranked.slice(0, k).some(
 
 /** Plausibility check of a sensor case: did any check flag a fault, and does the diagnosis put sensor first. */
 export function runSensor(c, mode = "completed") {
-  const { m } = buildMeasurements({ ...c, type: "MLP" }, mode);
-  const ctx = { type: "MLP", mode: "heat" };
+  const type = c.type || "MLP";
+  const { m } = buildMeasurements({ ...c, type }, mode);
+  const ctx = { type, mode: "heat" };
   const checks = checkPlausibility(m, ctx, analyseCycle(TH[c.ref], m, ctx));
   const faults = checks.filter((x) => x.level === "fault").map((x) => x.id);
   const verify = checks.filter((x) => VERIFY_WARNINGS.includes(x.id)).map((x) => x.id);
