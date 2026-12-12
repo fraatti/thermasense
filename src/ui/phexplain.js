@@ -34,7 +34,7 @@ export function explain(G, c, p2s, sel, svg, box) {
   if (!box) return;
   if (!G || !cur || !sel) {
     if (cur) cur.innerHTML = "";
-    box.innerHTML = `<span class="hint">${esc(t("ph.hint"))}</span>`;
+    box.innerHTML = `<span class="hint">${esc(t("chart.hint"))}</span>`;
     return;
   }
   const { m, W, H, th } = G, P = G.pts;

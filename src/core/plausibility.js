@@ -35,13 +35,6 @@ export function checkPlausibility(m, ctx, cyc) {
   if (r.has("lin") && r.has("lout") && !bad("lin") && !bad("lout") && r.v("lin") - r.v("lout") > 12) add("dtb_extreme", "warn", ["lin", "lout"], { x: r.v("lin") - r.v("lout") });
   if (r.has("meno") && r.has("paluu") && !bad("meno") && !bad("paluu") && r.v("meno") - r.v("paluu") > 20) add("dtw_extreme", "warn", ["meno", "paluu"], { x: r.v("meno") - r.v("paluu") });
   if (ctx.type === "ILP" && r.has("puhallus") && r.has("huone") && r.v("puhallus") < r.v("huone")) add("air_reversed", "fault", ["puhallus", "huone"], {});
-  // standstill: pairs that should read the same; an offset is corrected (diagnose.js), a large one is suspect
-  for (const [a, b] of [["s_meno", "s_paluu"], ["s_lin", "s_lout"]]) {
-    if (!r.has(a) || !r.has(b)) continue;
-    const off = r.v(a) - r.v(b), run = a === "s_meno" ? ["meno", "paluu"] : ["lin", "lout"];
-    if (Math.abs(off) > 3) add("standstill_offset", "warn", run, { off, a: r.v(a), b: r.v(b) });
-    else if (Math.abs(off) > 0.3) add("standstill_corrected", "info", run, { off });
-  }
   // pressure switch settings of the chosen preset (bar(g)): past them the unit would already have stopped
   const tr = ctx.traits || {}, ATM = 1.01325;
   if (r.has("lp") && Number.isFinite(tr.lpCut) && r.v("lp") < tr.lpCut + ATM) add("lp_below_cutout", "warn", ["lp"], { x: r.v("lp") - ATM, cut: tr.lpCut });

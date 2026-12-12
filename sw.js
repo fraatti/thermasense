@@ -1,5 +1,5 @@
 /* Offline cache. Bump VERSION with every release so that the new files are fetched. */
-const VERSION = "thermasense-0.3.5";
+const VERSION = "thermasense-0.3.6";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/app.css", "icons/icon.svg", "icons/icon-192.png",
   "src/ui/app.js", "src/ui/phchart.js", "src/ui/phexplain.js", "src/core/thermo.js", "src/core/cycle.js", "src/core/plausibility.js", "src/core/diagnose.js",

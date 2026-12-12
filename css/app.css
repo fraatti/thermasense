@@ -172,3 +172,62 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 .chartcard.big{position:fixed;inset:0;z-index:50;border-radius:0;overflow:auto;margin:0}
 body.noscroll{overflow:hidden}
 .conv{grid-column:1/-1;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;margin-top:-4px}
+/* field rows: unit shown inside the input also when it has a value; long names wrap; narrow groups stack */
+.inp{position:relative;display:block}
+.row .inp input{padding-inline-end:calc(8px + var(--uw,2.2em))}
+.inp .u{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--mut);pointer-events:none}
+.row .nm{overflow-wrap:anywhere;hyphens:auto}
+.grp{container-type:inline-size}
+@container (max-width:250px){
+ .row{grid-template-columns:minmax(0,1fr) auto}
+ .row .nm{grid-column:1/-1}
+}
+#zres h4{margin:10px 0 4px;font-size:14px}
+.zrow{font-size:14px;padding:6px 8px;border-left:3px solid var(--line);margin:4px 0;background:var(--panel2)}
+.zrow.ok{border-color:var(--ok)}.zrow.warn{border-color:var(--warn);background:var(--warnbg)}
+[hidden]{display:none!important}
+/* compact density (Tero 12.12.2026): a technical tool, more on one screen */
+body{font-size:14px;line-height:1.4}
+h1{font-size:18px}
+h2{font-size:16px;margin:0 0 6px}
+h3{font-size:14px;margin:10px 0 4px}
+.topin{padding:4px 12px;gap:10px}
+.tabs a{padding:6px 10px;min-height:36px}
+.tbtn{padding:4px 10px;min-height:36px;min-width:40px}
+.stage{padding:10px 12px}
+.setup{gap:8px;margin-bottom:4px}
+.setup select,.setup input{min-height:34px;padding:2px 8px}
+.seg button{padding:4px 12px;min-height:34px}
+.note{font-size:12px;margin:6px 0 0}.note.top0{margin:0 0 8px}
+.grid{gap:10px}
+.card{padding:10px 12px}
+.charthead{margin-bottom:2px}
+.legend{gap:10px;font-size:12px}
+.famchips{gap:4px;margin:4px 0 0}
+.famchips .chip,.famchips .bigbtn{font-size:12px;padding:2px 8px;min-height:26px}
+.phinfo{min-height:4.2em;margin:6px 0 2px;padding:6px 30px 6px 10px;font-size:13px}
+.figs{grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;margin-top:8px}
+.fig{padding:6px 8px}.fig b{font-size:19px}.fig span{font-size:12px;line-height:1.25;display:block}
+.copinfo,.safety{padding:8px 10px;font-size:13px}
+.fgrid{gap:0 20px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.grp{margin-top:2px}
+.grp>h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin:8px 0 2px}
+.unit{margin-bottom:2px;font-size:12px}.unit select{min-height:30px;padding:2px 6px}
+.row{grid-template-columns:minmax(0,1fr) 84px auto 22px;gap:6px;padding:3px 2px}
+.row .nm{font-size:13px;line-height:1.2}.row .nm small{font-size:11.5px;line-height:1.2}
+.row input{min-height:32px;padding:2px 6px}
+.src,button.src{min-height:30px;padding:2px 8px;font-size:12px}
+.row .num{font-size:15px}
+.qh{width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:50%!important;background:transparent;color:var(--mut);font-size:12px;font-weight:700;line-height:1}
+.qh:hover{color:var(--acc);border-color:var(--acc)}
+.row .conv{font-size:11.5px;margin-top:-2px}
+#derived .row{grid-template-columns:minmax(0,1fr) auto auto}
+.cause{margin:5px 0}.bar{height:6px}
+.alert{padding:6px 10px;margin-top:6px;font-size:13px}
+.lead{margin:6px 0 2px}
+.btn{min-height:34px;padding:4px 12px}
+.x{min-width:34px;min-height:34px;margin:-6px -6px -6px 0}
+.pop{padding:10px}
+.phtabs{margin-top:6px}.phtabs table{font-size:12px}
+@container (max-width:250px){.row{grid-template-columns:minmax(0,1fr) auto 22px}.row .nm{grid-column:1/-1}}
+@media (max-width:700px){.bnav a{min-height:46px;padding:4px}.stage{padding:8px}.card{padding:8px 10px}}
