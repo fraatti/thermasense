@@ -102,7 +102,6 @@ span.src{display:inline-flex;align-items:center}
 ul.why{margin:6px 0 0;padding-inline-start:20px}ul.why li{margin:3px 0}ul.why small{color:var(--mut)}
 .badge{display:inline-block;font-size:13px;font-weight:600;padding:3px 9px;border-radius:4px;background:var(--warnbg);color:var(--warn);margin:4px 6px 0 0}
 .badge.ok{background:var(--okbg);color:var(--ok)}
-.who{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:600;border-radius:4px;padding:4px 10px;background:var(--panel2);border:1px solid var(--line)}
 .alert{display:flex;gap:10px;padding:10px 12px;border-radius:4px;background:var(--panel2);margin-top:8px}
 .alert svg{flex:none;color:var(--mut);margin-top:2px}
 .alert.warn{background:var(--warnbg)}.alert.warn svg{color:var(--warn)}
