@@ -245,3 +245,15 @@ h3{font-size:14px;margin:10px 0 4px}
 .row.side .conv{margin:0;font-size:inherit;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row.side input::placeholder{color:var(--mut);opacity:.8}
 html{overflow-anchor:none}
+/* 0.3.9: readable names and notes (static text may wrap; only the changing note is held to two lines) */
+.fgrid{grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.row .nm{overflow-wrap:normal;word-break:normal;hyphens:manual}
+.row .nm small.one{white-space:normal;overflow:visible}
+.row.side .sub{align-items:flex-start}
+.row.side .conv{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.4em;line-height:1.2}
+.row input::placeholder{font-size:14px;color:var(--mut);opacity:.7}
+.src.off{color:var(--mut);text-decoration:line-through}
+/* tooltips (as in the HA card) for the row descriptions */
+.tipd[data-tip]:not([data-tip=""]){text-decoration:underline dotted color-mix(in srgb,var(--mut) 60%,transparent);text-underline-offset:3px;cursor:help}
+.tstip{position:absolute;z-index:60;max-width:min(340px,calc(100vw - 16px));pointer-events:none;white-space:pre-line;font-size:12px;line-height:1.4;font-weight:400;text-align:left;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
+.tstip.show{opacity:1;transform:none}
