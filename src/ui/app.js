@@ -286,7 +286,7 @@ function showHow(id) {
   } else {
     const [where, use] = tr("howto." + id), name = tr("field." + id)[0];
     h = `<h2 class="dlgh">${esc(t("howto.title", { name }))}<button type="button" class="x" data-close aria-label="${esc(t("chart.close"))}">×</button></h2>` +
-      `<p><b>${esc(t("howto.where"))}:</b> ${esc(where)}</p><p><b>${esc(t("howto.use"))}:</b> ${esc(use)}</p><p class="small">${esc(t("howto.general"))}</p><div class="safety">${esc(t("howto.safety"))}</div>`;
+      `<p><b>${esc(t("howto.where"))}:</b> ${esc(where)}</p><p><b>${esc(t("howto.use"))}:</b> ${esc(use)}</p><p class="small">${esc(t("howto.general"))}</p>`;
   }
   $("howBody").innerHTML = h + `<div class="actions"><button type="button" class="btn" data-close>${esc(t("howto.ok"))}</button></div>`;
   $("howDlg").showModal();
@@ -349,7 +349,7 @@ function back() {
 /* ---------- about ---------- */
 function renderAbout() {
   $("aboutBody").innerHTML = `<h2>${esc(t("about.title"))}</h2>${["p1", "p2", "p2b", "p3", "p4", "data"].map((k) => `<p>${esc(t("about." + k))}</p>`).join("")}` +
-    `<p class="note">${esc(t("app.draft"))}</p><p class="note">${esc(t("about.version", { v: VERSION }))} · <a href="https://github.com/fraatti/thermasense">${esc(t("about.source"))}</a></p>`;
+    `<p class="note">${esc(t("about.version", { v: VERSION }))} · <a href="https://github.com/fraatti/thermasense">${esc(t("about.source"))}</a></p>`;
 }
 
 /* ---------- routing and events ---------- */

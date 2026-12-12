@@ -51,4 +51,3 @@ Diagnoosi on vikamalli. Jokaisella vialla on sormenjälki eli odotettu tila (mat
 
 Kylmäainetaulukot ja niiden generointi ovat peräisin [ViCare Heat Pump Card](https://github.com/fraatti/vicare-heatpump-card) -kortista (MIT).
 
-Tulokset ovat suuntaa antavia. Kylmäpiirin työt kuuluvat F-kaasupätevälle ammattilaiselle.

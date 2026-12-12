@@ -1,6 +1,6 @@
 export default {
   app: { tagline: "Lämpöpumpun vianmääritys", navAnalysis: "Analyysi", navSymptom: "Oirehaku", navAbout: "Tietoa", langName: "Suomi", other: "EN", otherLabel: "In English",
-    offline: "Toimii myös ilman verkkoa, kun sivu on kerran avattu.", draft: "Ensimmäinen versio. Tulokset ovat suuntaa antavia: kylmäpiirin työt kuuluvat F-kaasupätevälle ammattilaiselle." },
+    offline: "Toimii myös ilman verkkoa, kun sivu on kerran avattu." },
   setup: { ref: "Kylmäaine", type: "Laitetyyppi", example: "Esimerkki", own: "Omat arvot", clear: "Tyhjennä arvot",
     refHint: "Kylmäaine lukee laitteen arvokilvessä.", running: "Syötä arvot vakaasta käynnistä: vähintään 15 min käynnistyksestä, ei sulatuksen aikana tai heti sen jälkeen. Lämmitys ja käyttövesi analysoidaan samalla tavalla: odotukset johdetaan syötetyistä lämpötiloista." },
   types: { MLP: "Maalämpö", VILP: "Ilma-vesi", ILP: "Ilmalämpö" },
@@ -115,7 +115,7 @@ export default {
     s_lout: ["Sama hetki kuin vertailun liuos sisään.", "Ero liuos sisään -lukemaan on anturiparin poikkeama."],
     title: "Miten mittaan: {name}", where: "Mistä", use: "Mihin sitä käytetään",
     general: "Välineeksi riittää putkianturillinen lämpömittari (K-tyypin termopari tai NTC-pinta-anturi), lämpötahna ja eristysnauha. Anna lukeman tasaantua 2–3 min ja mittaa vakaasta käynnistä.",
-    safety: "Turvallisuus. Kuumakaasuputki voi olla yli 100 °C ja ulkoyksikön puhallin voi käynnistyä yllättäen. Sähkökoteloiden avaus kuuluu sähköalan ja kylmäpiirin työt kylmäalan ammattilaiselle.", ok: "Selvä",
+    ok: "Selvä",
     meno: ["Lämmitysmenoputki 20–50 cm koneesta, ennen sekoitusventtiiliä. Anturi putken yläpintaan lämpötahnalla ja eristys päälle.", "Lämmityspiirin ΔT ja lauhtumislämpötilan arvio (meno + 2…5 K)."],
     paluu: ["Paluuputki ennen konetta, samalla tavalla kuin menovesi.", "ΔT = meno − paluu. Yli 10 K viittaa liian pieneen virtaukseen."],
     lin: ["Keruuputki koneen kyljessä. Poista eristystä vain vähän, kuivaa kondenssi ja eristä anturi hyvin.", "Liuos-ΔT (normaali 2–5 K)."],

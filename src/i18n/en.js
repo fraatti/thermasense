@@ -1,6 +1,6 @@
 export default {
   app: { tagline: "Heat pump fault finder", navAnalysis: "Analysis", navSymptom: "Troubleshoot", navAbout: "About", langName: "English", other: "FI", otherLabel: "Suomeksi",
-    offline: "Works offline once the page has been opened.", draft: "First version. Results are indicative: work on the refrigerant circuit belongs to an F-gas certified technician." },
+    offline: "Works offline once the page has been opened." },
   setup: { ref: "Refrigerant", type: "Unit type", example: "Example", own: "My values", clear: "Clear values",
     refHint: "The refrigerant is on the unit's rating plate.", running: "Enter values from a steady run: at least 15 min after start, not during or right after a defrost. Heating and hot water are analysed the same way: the expectations follow from the temperatures entered." },
   types: { MLP: "Ground source", VILP: "Air to water", ILP: "Air to air" },
@@ -115,7 +115,7 @@ export default {
     s_lout: ["Same moment as the comparison brine in.", "The difference from brine in is the offset of the pair."],
     title: "How to measure: {name}", where: "Where", use: "What it is used for",
     general: "A thermometer with a pipe probe (type K thermocouple or NTC surface probe), thermal paste and insulating tape is enough. Let the reading settle for 2–3 min and measure in a steady run.",
-    safety: "Safety. The discharge line can be above 100 °C and the outdoor fan can start without warning. Opening electrical enclosures belongs to an electrician and refrigerant work to a refrigeration technician.", ok: "OK",
+    ok: "OK",
     meno: ["Heating supply pipe 20–50 cm from the unit, before any mixing valve. Probe on top of the pipe with paste, insulated.", "Heating ΔT and the condensing estimate (supply + 2…5 K)."],
     paluu: ["Return pipe before the unit, like the supply.", "ΔT = supply − return. Above 10 K means too little flow."],
     lin: ["Collector pipe at the side of the unit. Remove little insulation, dry the condensate, insulate the probe well.", "Brine ΔT (normal 2–5 K)."],
