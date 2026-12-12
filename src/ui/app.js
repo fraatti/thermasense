@@ -129,10 +129,14 @@ function renderAnalysis() {
     $("figs").innerHTML = "";
     $("cops").innerHTML = "";
     $("phinfo").innerHTML = "";
+    $("phinfo").hidden = true;
+    $("chartTools").hidden = true;
     $("phtab").innerHTML = "";
     XY = null;
   } else {
     $("chartEmpty").hidden = true;
+    $("phinfo").hidden = false;
+    $("chartTools").hidden = false;
     const ann = [];
     if (Number.isFinite(c.f.sh)) ann.push({ i: 0, txt: `SH ${fmt(c.f.sh)} K`, s: stat("sh", c.f.sh), dx: 14, dy: 26 });
     if (Number.isFinite(c.f.dsh)) ann.push({ i: 1, txt: `Td−Tc ${fmt(c.f.dsh, 0)} K`, s: stat("dsh", c.f.dsh, c.f), dx: -16, dy: -24, anchor: "end" });
@@ -152,7 +156,7 @@ function renderAnalysis() {
     const iso = th.isentropicTo(c.p2, th.sVap(c.p1, c.pts[0].T));
     P2S = iso && Number.isFinite(iso.h) ? { h: iso.h, p: c.p2, T: iso.T } : null;
     // the chart, the explanation box and the hint below it fit the window together
-    const below = $("phinfo").offsetHeight + $("chartHint").offsetHeight + 28;
+    const below = $("phinfo").offsetHeight + 20;
     const bars = big ? 0 : document.querySelector(".top").offsetHeight + (getComputedStyle(document.querySelector(".bnav")).display === "none" ? 0 : document.querySelector(".bnav").offsetHeight);
     const room = window.innerHeight - bars - below - (big ? $("chartWrap").getBoundingClientRect().top + $("chartCard").scrollTop : 8);
     XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel, p2s: P2S, H: big ? Math.max(300, room) : 0, maxH: Math.max(300, room) });
@@ -278,8 +282,8 @@ function rowHtml(f) {
   return `<div class="row" id="row-${f.id}"><label class="nm" for="in-${f.id}">${f.pt ? f.pt + " · " : ""}${esc(name)}<small>${esc(loc)}</small></label>` +
     `<span class="inp" style="--uw:${(unit.length * 0.62 + 0.4).toFixed(1)}em"><input id="in-${f.id}" inputmode="decimal" autocomplete="off" data-f="${f.id}" value="${val}" aria-describedby="u-${f.id}"><span class="u" id="u-${f.id}">${esc(unit)}</span></span>` +
     `<button type="button" class="src ${v.src}" data-src="${f.id}" aria-label="${esc(t("src.change", { src: srcLabel(v.src) }))}">${esc(srcLabel(v.src))}</button>` +
-    (f.unit === "bar" && pConv(f.id) ? `<div class="conv">${esc(pConv(f.id))}</div>` : "") +
-    (miss || v.src === "own" ? `<div class="how">${esc(t(miss ? "missing" : "ownNote"))} <button type="button" class="lnk" data-how="${f.id}">${esc(t("measure"))} →</button></div>` : "") + `</div>`;
+    `<button type="button" class="qh" data-how="${f.id}" title="${esc(t("measure"))}" aria-label="${esc(t("measure") + " " + name)}">?</button>` +
+    (f.unit === "bar" && pConv(f.id) ? `<div class="conv">${esc(pConv(f.id))}</div>` : "") + `</div>`;
 }
 function renderFields() {
   const fs = shownFields();
@@ -328,6 +332,13 @@ function openPop(n, focus = true) {
 }
 
 /* ---------- how-to dialog ---------- */
+/* Safety notes only where they apply: the hot discharge line, and the outdoor unit's fan (air-source units). */
+function safetyFor(id) {
+  const out = [];
+  if (id === "td") out.push("safetyHot");
+  if (st.type !== "MLP" && ["imu", "neste", "hoyr", "ulko", "ulkoout", "td"].includes(id)) out.push("safetyFan");
+  return out;
+}
 function showHow(id) {
   let h;
   if (id === "twoPhase") {
@@ -336,7 +347,8 @@ function showHow(id) {
   } else {
     const [where, use] = tr("howto." + id), name = tr("field." + id)[0];
     h = `<h2 class="dlgh">${esc(t("howto.title", { name }))}<button type="button" class="x" data-close aria-label="${esc(t("chart.close"))}">×</button></h2>` +
-      `<p><b>${esc(t("howto.where"))}:</b> ${esc(where)}</p><p><b>${esc(t("howto.use"))}:</b> ${esc(use)}</p><p class="small">${esc(t("howto.general"))}</p><div class="safety">${esc(t("howto.safety"))}</div>`;
+      `<p><b>${esc(t("howto.where"))}:</b> ${esc(where)}</p><p><b>${esc(t("howto.use"))}:</b> ${esc(use)}</p><p class="small">${esc(t("howto.general"))}</p>` +
+      safetyFor(id).map((k) => `<div class="safety">${esc(t("howto." + k))}</div>`).join("");
   }
   $("howBody").innerHTML = h + `<div class="actions"><button type="button" class="btn" data-close>${esc(t("howto.ok"))}</button></div>`;
   $("howDlg").showModal();
@@ -466,7 +478,7 @@ function bind() {
       if (el.id === "popIn") { const r = $("in-" + k); if (r) r.value = el.value; }
       renderSetup();
       if (st.m[k].src !== was) renderFields();
-      else if (k === "hp" || k === "lp") { const row = $("row-" + k); row?.querySelector(".conv")?.remove(); if (row && pConv(k)) row.querySelector("button.src").insertAdjacentHTML("afterend", `<div class="conv">${esc(pConv(k))}</div>`); }
+      else if (k === "hp" || k === "lp") { const row = $("row-" + k); row?.querySelector(".conv")?.remove(); if (row && pConv(k)) row.querySelector(".qh").insertAdjacentHTML("afterend", `<div class="conv">${esc(pConv(k))}</div>`); }
       renderAnalysis();
     }
   });
