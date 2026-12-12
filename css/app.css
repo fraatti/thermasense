@@ -7,7 +7,9 @@
 --bad:light-dark(#d1145f,#ff5c97);--badbg:light-dark(#ffe3ee,#4a1430);
 --cyc:light-dark(#06222e,#e4f3f8);--ghost:light-dark(#8fb2be,#4d7686);--dome:light-dark(#06222e,#cfe7ef);
 --grid:light-dark(#e3eef2,#143a4a);--iso:light-dark(#b7cdd5,#2c5465);
---tp:light-dark(rgba(3,120,170,.09),rgba(120,200,230,.10));--tpi:light-dark(#1f5f78,#8fcbe0)}
+--tp:light-dark(rgba(3,120,170,.09),rgba(120,200,230,.10));--tpi:light-dark(#1f5f78,#8fcbe0);
+--hot:light-dark(#d4431c,#ff7a52);--warm:light-dark(#c77a12,#f2b04f);--cold:light-dark(#1f6fd6,#62a8ff);
+--isoc:light-dark(#8aa3ad,#5f8292);--ise:light-dark(#7b4bc4,#b48cff);--isd:light-dark(#178a5f,#4fd39b)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 body.loading .app{opacity:0}
@@ -47,7 +49,8 @@ a{color:var(--acc)}
 .charthead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline;margin-bottom:6px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);align-items:center}
 .legend i{display:inline-block;width:22px;height:0;border-top:2px solid var(--cyc);vertical-align:middle;margin-inline-end:5px}
-.legend i.g{border-top:2px dashed var(--ghost)}.legend i.e{border-top:2px dashed var(--cyc)}
+.legend i.g{border-top:2px dashed var(--ghost)}.legend i.e{border-top:3px dotted var(--cyc)}
+.legend i.h{border-top-color:var(--hot)}.legend i.x{border-top:2px dashed var(--warm)}.legend i.c{border-top-color:var(--cold)}
 .pt{cursor:pointer}.pt:focus{outline:none}.pt:focus-visible .ring{stroke:var(--acc);stroke-width:3}
 .pop{position:absolute;z-index:5;width:260px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 10px 30px rgba(6,34,46,.25)}
 .pop h3{display:flex;justify-content:space-between;align-items:center;margin:0}
@@ -142,3 +145,7 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .fit{font-size:14px;color:var(--mut);margin:8px 0 0}
+.famchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.famchips .chip{font:inherit;font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--mut);cursor:pointer}
+.famchips .chip.on{color:var(--ink);border-color:currentColor}
+.famchips .chip.f-iso.on{color:var(--hot)}.famchips .chip.f-ise.on{color:var(--ise)}.famchips .chip.f-isd.on{color:var(--isd)}.famchips .chip.f-qual.on{color:var(--tpi)}

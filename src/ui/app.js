@@ -9,7 +9,7 @@ import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -17,9 +17,9 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", preset: "", model: "", m: {}, sel: null };
+const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", preset: "", model: "", m: {}, sel: null, fam: null };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, preset: st.preset, model: st.model, m: st.m })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, preset: st.preset, model: st.model, m: st.m, fam: st.fam })); } catch { /* private mode */ }
 }
 function load() {
   try {
@@ -27,6 +27,7 @@ function load() {
     if (s && typeof s === "object") {
       for (const k of ["lang", "type", "ref", "mode", "pUnit", "ex", "preset", "model"]) if (typeof s[k] === "string") st[k] = s[k];
       if (s.m && typeof s.m === "object") st.m = s.m;
+      if (s.fam && typeof s.fam === "object") st.fam = s.fam;
       return true;
     }
   } catch { /* ignore */ }
@@ -72,6 +73,9 @@ function renderSetup() {
 }
 
 let R = null, XY = null;
+/* Line families on the chart: the user's choice, else isotherms, isentropes and quality lines (narrow: isotherms). */
+const FAMS = ["iso", "ise", "isd", "qual"];
+const famOf = () => st.fam || ((($("mainChart").clientWidth || 600) < 520) ? { iso: true } : { iso: true, ise: true, qual: true });
 const stat = (k, x, f = {}) => {
   if (k === "dsh" && Number.isFinite(x)) {
     const tr = presetTraits(st.preset), hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
@@ -102,7 +106,16 @@ function renderAnalysis() {
     const bands = [];
     if (c.lo.est) bands.push([th.pMid(c.t0M - c.lo.u), th.pMid(c.t0M + c.lo.u)]);
     if (c.hi.est) bands.push([th.pMid(c.tcM - c.hi.u), th.pMid(c.tcM + c.hi.u)]);
-    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, interactive: true, sel: st.sel });
+    // source and sink as saturation pressure levels: their gaps to the cycle are the heat exchangers' approaches
+    const m = coreInput(), val = (k) => (m[k] && Number.isFinite(m[k].v) ? m[k].v : NaN), air = st.type !== "MLP";
+    const levels = [
+      air ? { T: val("ulko"), cls: "src", name: t("chart.srcAir") }
+        : Number.isFinite(val("lout")) ? { T: val("lout"), cls: "src", name: t("chart.src") } : { T: val("lin"), cls: "src", name: t("chart.srcIn") },
+      { T: val(st.type === "ILP" ? "puhallus" : "meno"), cls: "snk", name: t(st.type === "ILP" ? "chart.snkAir" : "chart.snk") },
+    ].filter((l) => Number.isFinite(l.T));
+    const fam = famOf();
+    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel });
+    $("famChips").innerHTML = FAMS.map((k) => `<button type="button" class="chip f-${k}${fam[k] ? " on" : ""}" data-fam="${k}" aria-pressed="${!!fam[k]}">${esc(t("chart.fam_" + k))}</button>`).join("");
     renderFigs(c);
   }
   renderDiag();
@@ -362,6 +375,7 @@ function bind() {
     const b = e.target.closest("button,[data-pt]");
     if (!b) return;
     const d = b.dataset;
+    if (d.fam) { st.fam = { ...famOf(), [d.fam]: !famOf()[d.fam] }; save(); renderAnalysis(); return; }
     if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderCop(R.cyc); return; }
     if (d.type) {
       st.type = d.type;
