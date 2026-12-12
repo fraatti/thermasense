@@ -1,7 +1,8 @@
 /* Symptom-first troubleshooting: a small decision tree per symptom. Each answer adds weight to causes
  * (keys of CAUSES in core/diagnose.js) and leads to the next question or to the result ("end").
  * Texts: i18n "sym.<symptom>.*" and "q.<node>.q / .hint / .a<i> / .s<i>". how: field whose measuring
- * instructions are offered when the user has no reading.
+ * instructions are offered when the user has no reading. Without an answer the walk follows skip, or else the
+ * neutral (second) answer's next node.
  * Water and brine side first: most HP and LP alarms come from there (Weigert 2022, Danfoss DHP, forum S12). */
 
 export const SYMPTOMS = [
@@ -49,7 +50,7 @@ export const NODES = {
   ] },
   hp1: { how: "meno", a: [
     { w: { heat_flow: 3 }, next: "hp2" }, // ΔT > 10 K
-    { w: { heat_flow: -0.5, pressure_switch: 0.5 }, next: "hp3" }, // 5–10 K
+    { w: { heat_flow: -1, pressure_switch: 1 }, next: "hp3" }, // 5–10 K: flow fine, the switch is next (S12)
     { w: { heat_flow: -1, condenser_fouling: 0.5 }, next: "hp3" }, // < 4 K
   ] },
   hp2: { a: [
@@ -94,13 +95,17 @@ export const NODES = {
     { w: { undercharge: 1, compressor: 0.5 }, next: "cop2" },
   ] },
   // compressor hot / hot gas alarm (forum S6, A01–A04)
+  // a steady reading above 125 °C is a real fault more often than a sensor (forum C10: 132 °C, worn compressor);
+  // a jumping reading is the sensor (A02, A03)
   hot1: { how: "td", a: [
-    { w: { sensor: 2 }, next: "hot2" }, // > 125 °C or jumping
+    { w: { undercharge: 1, compressor: 1 }, next: "hot2" }, // > 125 °C, steady
     { w: {}, next: "hot3" }, // 90–125 °C
     { w: { sensor: 0.5, undercharge: -0.5 }, next: "hot2" }, // below 90 °C, 15 K or more above supply: normal reading
     { w: { sensor: 2, txv_flood: 1 }, next: "end" }, // < 15 K above supply
+    { w: { sensor: 3 }, next: "hot2" }, // jumping or impossible
   ] },
-  hot2: { how: "td", a: [
+  // without an own reading the walk goes on to the heating side instead of ending at the sensor
+  hot2: { how: "td", skip: "hot3", a: [
     { w: { sensor: -3, undercharge: 1 }, next: "hot3" },
     { w: { sensor: 4 }, next: "end" },
   ] },

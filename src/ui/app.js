@@ -8,7 +8,7 @@ import { SYMPTOMS, NODES } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -117,7 +117,7 @@ function renderFigs(c) {
 const fieldName = (id) => (tr("field." + id) || [id])[0];
 function renderDiag() {
   let h = "";
-  if (!R.cyc0) h = `<p>${esc(t("diag.noData"))}</p>`;
+  if (!R.cyc0 && !R.causes.length) h = `<p>${esc(t("diag.noData"))}</p>`;
   else if (R.healthy) h = `<h2>${esc(t("diag.healthy"))}</h2><p>${esc(t("diag.healthyText"))}</p><span class="badge ok">${esc(t("diag.healthyBadge"))}</span>`;
   else {
     const top = R.causes[0], ct = tr("cause." + top.id);
@@ -256,7 +256,7 @@ function answer(i) {
     sy.hist.push([sy.node, {}]);
     sy.trail.push([sy.node, "skip"]);
     // without a reading the neutral (middle) answer's path is followed
-    sy.node = (n.a[1] || n.a[0]).next;
+    sy.node = n.skip ?? (n.a[1] || n.a[0]).next;
   } else {
     const a = n.a[i];
     for (const [k, w] of Object.entries(a.w)) sy.sc[k] = (sy.sc[k] || 0) + w;
