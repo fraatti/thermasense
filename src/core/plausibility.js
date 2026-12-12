@@ -27,6 +27,11 @@ export function checkPlausibility(m, ctx, cyc) {
   // the condenser heats the water: supply warmer than return (forum plausibility check 2)
   if (r.has("meno") && r.has("paluu") && r.v("meno") < r.v("paluu") - 0.5) add("supply_below_return", "fault", ["meno", "paluu"], { a: r.v("meno"), b: r.v("paluu") });
   if (r.has("lin") && r.has("lout") && r.v("lout") > r.v("lin") + 0.5) add("brine_reversed", "fault", ["lin", "lout"], { a: r.v("lin"), b: r.v("lout") });
+  // possible but rare while running: ask for a check reading before trusting them (forum A05, A10, H02)
+  const bad = (k) => out.some((x) => x.level === "fault" && x.fields.includes(k));
+  if (ctx.type === "MLP" && r.has("lin") && !bad("lin") && r.v("lin") > 15) add("brine_in_warm", "warn", ["lin"], { x: r.v("lin") });
+  if (r.has("lin") && r.has("lout") && !bad("lin") && !bad("lout") && r.v("lin") - r.v("lout") > 12) add("dtb_extreme", "warn", ["lin", "lout"], { x: r.v("lin") - r.v("lout") });
+  if (r.has("meno") && r.has("paluu") && !bad("meno") && !bad("paluu") && r.v("meno") - r.v("paluu") > 20) add("dtw_extreme", "warn", ["meno", "paluu"], { x: r.v("meno") - r.v("paluu") });
   if (ctx.type === "ILP" && r.has("puhallus") && r.has("huone") && r.v("puhallus") < r.v("huone")) add("air_reversed", "fault", ["puhallus", "huone"], {});
   // hot gas colder than the water it heats: the sensor is loose or broken (A01: 41.6 °C while running)
   if (r.has("td")) {
