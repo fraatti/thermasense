@@ -15,27 +15,26 @@
 import { analyseCycle, expectedCycle, directFeatures, airApproach } from "./cycle.js";
 import { checkPlausibility, suspectFields } from "./plausibility.js";
 
-/** Causes: who can fix it (self = the owner, hvac = plumber/installer, ref = refrigeration technician
- *  with an F-gas certificate, service = manufacturer service). Texts: i18n "cause.<id>.name/.text/.check". */
+/** Causes. Texts: i18n "cause.<id>.name/.text/.check". */
 export const CAUSES = {
-  undercharge: { who: "ref" },
-  heat_flow: { who: "self" },
-  brine_flow: { who: "self" },
-  txv_starved: { who: "ref" },
-  txv_flood: { who: "ref" },
-  liquid_restriction: { who: "ref" },
-  overcharge: { who: "ref" },
-  compressor: { who: "ref" },
-  condenser_fouling: { who: "hvac" },
-  evaporator_fouling: { who: "hvac" },
-  sensor: { who: "self" },
-  pressure_switch: { who: "service" },
-  settings: { who: "self" },
-  controls: { who: "service" },
+  undercharge: {},
+  heat_flow: {},
+  brine_flow: {},
+  txv_starved: {},
+  txv_flood: {},
+  liquid_restriction: {},
+  overcharge: {},
+  compressor: {},
+  condenser_fouling: {},
+  evaporator_fouling: {},
+  sensor: {},
+  pressure_switch: {},
+  settings: {},
+  controls: {},
   // only from the symptom search: they leave no mark in the temperatures
-  diverter_valve: { who: "hvac" },
-  soft_starter: { who: "service" },
-  noncondensable: { who: "ref" },
+  diverter_valve: {},
+  soft_starter: {},
+  noncondensable: {},
 };
 
 /** Normal bands of the features. dir: "above" | "below" marks the high or low edge; src: where it comes from.
@@ -345,7 +344,7 @@ export function analyse(th, mIn, ctx) {
     .sort((a, b) => b.post - a.post)
     .filter((h) => h.post / faultMass > 0.01)
     .map((h) => ({
-      id: h.id, p: h.post, share: h.post / faultMass, who: CAUSES[h.id]?.who,
+      id: h.id, p: h.post, share: h.post / faultMass,
       ...describe(h),
       ...(h.id === "sensor" ? { field: h.field, pred: h.pred, err: h.err, fields: h.sensors.map((s) => ({ field: s.field, p: s.post / h.post, err: s.err })) } : {}),
     }));

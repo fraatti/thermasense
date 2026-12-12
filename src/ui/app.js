@@ -302,7 +302,7 @@ function renderDiag() {
       (top.id === "sensor" ? sensorHtml(top) : "") +
       `<p class="fit">${esc(t("diag.fit", { n: top.fit, of: top.of }))}${top.against.length ? ". " + esc(t("diag.against", { list: top.against.map((k) => t("fig." + k)).join(", ") })) : ""}</p>` +
       (top.of <= 2 ? `<p class="note">${esc(t("diag.few"))}</p>` : "") +
-      `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p><span class="who" data-tip="${esc(t("tip.who"))}">${esc(t("diag.who"))}: ${esc(t("who." + top.who))}</span>` +
+      `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p>` +
       `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share, name: causeName(c) }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
   }
   h += `<h3>${esc(t("diag.quality"))}</h3>`;
@@ -499,7 +499,7 @@ function renderSymptom() {
     return;
   }
   const top = cs[0], ct = tr("cause." + top.id);
-  main.innerHTML = `${trail}<div class="card res"><p class="note">${esc(t("sym.top", { p: String(Math.round(top.p * 100)) }))}</p><h2 class="big">${esc(ct[0])}</h2><p>${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p><span class="who" data-tip="${esc(t("tip.who"))}">${esc(t("diag.who"))}: ${esc(t("who." + CAUSES[top.id].who))}</span></div>` +
+  main.innerHTML = `${trail}<div class="card res"><p class="note">${esc(t("sym.top", { p: String(Math.round(top.p * 100)) }))}</p><h2 class="big">${esc(ct[0])}</h2><p>${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p></div>` +
     `<div class="actions"><a class="btn" href="#analysis">${esc(t("sym.toAnalysis"))}</a><button type="button" class="btn sec" data-back>${esc(t("sym.back"))}</button><button type="button" class="btn sec" data-reset>${esc(t("sym.restart"))}</button></div>`;
 }
 function answer(i) {
