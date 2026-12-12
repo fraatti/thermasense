@@ -25,6 +25,7 @@ export default {
     note: "The cycle COP is always higher than the unit's electric COP, because it leaves out the pumps, the fan, the motor and inverter losses and the heat lost from the compressor shell. The difference is not a fault. Compare the measured COP with the expected COP.",
   },
   elec: { phases: "Phases", ph1: "Single phase", ph3: "Three phase", },
+  zres: { title: "Comparison result", match: "match, no correction", noRun: "the running {run} is missing, so there is nothing to correct", corrected: "running {run} corrected {a} → {b} °C before the analysis", large: "The difference is large: one of the sensors may be loose or broken (see Data quality)." },
   grp: { W: "Heating side", S: "Heat source", R: "Refrigerant circuit", P: "Pressures", E: "Power and flow", Z: "Sensor comparison, compressor stopped (optional)", Znote: "Compressor stopped for 30–60 min, pumps running. Each pair should read the same: the difference is the sensor offset.", },
   field: {
     lvirtaus: ["Brine flow", "l/min, from the brine pump or a flow meter"],
@@ -107,7 +108,7 @@ export default {
     sc_negative_est: ["Negative subcooling ({x} K)", "The condensing estimate does not fit the liquid line."],
     energy_balance: ["Heat balance does not match ({x} %)", "Condenser output {q} kW and evaporator output {qe} kW do not fit the electric power. A flow, power or temperature reading is wrong."],
     standstill_offset: ["Large sensor offset in the comparison ({off} K)", "With the compressor stopped the pair should read the same, but it reads {a} and {b} °C. One of the sensors is loose or broken."],
-    standstill_corrected: ["Sensor pair corrected from the comparison ({off} K)", "The running reading was corrected by the difference measured with the compressor stopped."],
+    standstill_corrected: ["{run} corrected from the sensor comparison ({off} K)", "With the compressor stopped the pair read differently. The difference was added to the running reading before the analysis."],
     cop_impossible: ["COP {cop} is physically impossible", "COP against expected {eta} is above 0.7, which no unit reaches. Flow, power or a temperature is wrong."],
     te_estimated: ["Evaporating temperature estimated (±{u} K)", "Superheat is equally uncertain. A reading on the evaporator inlet tube makes it exact."],
     tc_estimated: ["Condensing temperature estimated (±{u} K)", "Subcooling and discharge superheat are equally uncertain."],

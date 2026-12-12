@@ -182,3 +182,6 @@ body.noscroll{overflow:hidden}
  .row{grid-template-columns:minmax(0,1fr) auto}
  .row .nm{grid-column:1/-1}
 }
+#zres h4{margin:10px 0 4px;font-size:14px}
+.zrow{font-size:14px;padding:6px 8px;border-left:3px solid var(--line);margin:4px 0;background:var(--panel2)}
+.zrow.ok{border-color:var(--ok)}.zrow.warn{border-color:var(--warn);background:var(--warnbg)}

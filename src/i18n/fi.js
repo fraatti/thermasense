@@ -25,6 +25,7 @@ export default {
     note: "Kierron COP on aina suurempi kuin laitteen sähköinen COP, koska siitä puuttuvat pumput, puhallin, moottorin ja taajuusmuuttajan häviöt sekä kompressorin kuoren lämpöhäviö. Ero ei ole vika. Vertaa mitattua COP:ta odotettuun COP:hen.",
   },
   elec: { phases: "Vaiheet", ph1: "1-vaihe", ph3: "3-vaihe", },
+  zres: { title: "Vertailun tulos", match: "täsmää, ei korjausta", noRun: "käynnin aikainen {run} puuttuu, joten korjattavaa ei ole", corrected: "käynnin aikainen {run} korjattu {a} → {b} °C ennen analyysiä", large: "Ero on suuri: toinen antureista voi olla irti tai rikki (ks. Tietojen laatu)." },
   grp: { W: "Lämmityspuoli", S: "Lämmönlähde", R: "Kylmäpiiri", P: "Paineet", E: "Sähkö ja virtaus", Z: "Anturien vertailu, kompressori pysähdyksissä (valinnainen)", Znote: "Kompressori ollut pysähdyksissä 30–60 min, pumput käyvät. Parin lukemien pitäisi olla samat: ero on anturin poikkeama.", },
   field: {
     lvirtaus: ["Liuosvirtaus", "l/min, liuospumpun tai virtausmittarin tieto"],
@@ -107,7 +108,7 @@ export default {
     sc_negative_est: ["Alijäähtyminen negatiivinen ({x} K)", "Lauhtumislämpötilan arvio ei sovi nestelinjaan."],
     energy_balance: ["Lämpötase ei täsmää ({x} %)", "Lauhdutinteho {q} kW ja höyrystinteho {qe} kW eivät sovi sähkötehoon. Jokin virtaus-, teho- tai lämpötilalukema on väärin."],
     standstill_offset: ["Suuri anturipoikkeama vertailussa ({off} K)", "Kompressorin ollessa pysähdyksissä parin pitäisi näyttää samaa, mutta ero on {a} − {b} °C. Toinen antureista on irti tai rikki."],
-    standstill_corrected: ["Anturipari korjattu vertailun perusteella ({off} K)", "Käynnin aikainen lukema korjattiin kompressorin pysähdyksissä mitatulla erolla."],
+    standstill_corrected: ["{run} korjattu anturien vertailun perusteella ({off} K)", "Kompressorin ollessa pysähdyksissä pari näytti eri arvoa. Käynnin aikaiseen lukemaan lisättiin ero ennen analyysiä."],
     cop_impossible: ["COP {cop} on fysikaalisesti mahdoton", "COP odotettuun nähden {eta} ylittää 0,7, mihin mikään laite ei yllä. Virtaus-, teho- tai lämpötilamittaus on väärin."],
     te_estimated: ["Höyrystymislämpötila on arvioitu (±{u} K)", "Tulistus on yhtä epätarkka. Höyrystimen tuloputken pintamittaus tarkentaa sitä."],
     tc_estimated: ["Lauhtumislämpötila on arvioitu (±{u} K)", "Alijäähtyminen ja kuumakaasun ylilämpö ovat yhtä epätarkkoja."],

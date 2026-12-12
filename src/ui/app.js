@@ -2,7 +2,7 @@
  * troubleshooting and About. State is kept in localStorage on this device only. */
 import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
 import { analyse, CAUSES, RULES, limitOf } from "../core/diagnose.js";
-import { FIELDS, GROUPS, DEFAULT_REF, fieldsFor } from "../data/fields.js";
+import { FIELDS, GROUPS, DEFAULT_REF, STANDSTILL, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
 import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
@@ -163,6 +163,7 @@ function renderAnalysis() {
   }
   renderDiag();
   renderDerived();
+  renderZ();
   if (st.sel && c) openPop(st.sel, false);
 }
 
@@ -230,10 +231,10 @@ function renderDiag() {
       `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share, name: causeName(c) }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
   }
   h += `<h3>${esc(t("diag.quality"))}</h3>`;
-  const shown = R.checks.filter((c) => c.level !== "info" || c.id.endsWith("estimated"));
+  const shown = R.checks.filter((c) => c.level !== "info" || c.id.endsWith("estimated") || c.id === "standstill_corrected");
   h += shown.length
     ? shown.map((q) => {
-      const tx = tr("plaus." + q.id), p = { ...q.params, field: q.fields[0] ? fieldName(q.fields[0]) : "" };
+      const tx = tr("plaus." + q.id), p = { ...q.params, field: q.fields[0] ? fieldName(q.fields[0]) : "", run: q.fields[1] ? fieldName(q.fields[1]) : "" };
       const how = q.fields.find((f) => tr("howto." + f));
       return `<div class="alert ${q.level}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z M12 10v5 M12 18v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>${esc(fill(tx[0], p))}</b><br>${esc(fill(tx[1], p))}${how ? ` <button type="button" class="lnk" data-how="${how}">${esc(t("measure"))}</button>` : ""}</div></div>`;
     }).join("")
@@ -289,12 +290,32 @@ function renderFields() {
     if (!list.length) continue;
     let inner = list.map(rowHtml).join("");
     if (g === "R") inner += `<div id="derived"></div>`;
-    if (g === "Z") inner = `<p class="note">${esc(t("grp.Znote"))}</p>` + inner;
+    if (g === "Z") inner = `<p class="note">${esc(t("grp.Znote"))}</p>` + inner + `<div id="zres" aria-live="polite"></div>`;
     if (g === "E") inner = `<div class="lbl phsel"><span>${esc(t("elec.phases"))}</span><div class="seg" role="group">${[1, 3].map((n) => `<button type="button" data-phases="${n}" aria-pressed="${phases() === n}" class="${phases() === n ? "on" : ""}">${esc(t("elec.ph" + n))}</button>`).join("")}</div></div>` + inner;
     if (g === "P") inner = `<label class="unit">${esc(t("pUnit.label"))} <select id="selPU"><option value="a" ${st.pUnit === "a" ? "selected" : ""}>${esc(t("pUnit.a"))}</option><option value="g" ${st.pUnit === "g" ? "selected" : ""}>${esc(t("pUnit.g"))}</option><option value="t" ${st.pUnit === "t" ? "selected" : ""}>${esc(t("pUnit.t"))}</option></select></label><p class="note">${esc(t("pUnit.note"))}</p>` + inner;
     h += `<div class="grp"><h3>${esc(t("grp." + g))}</h3>${inner}</div>`;
   }
   $("fieldGrid").innerHTML = h;
+}
+/* Result of the standstill comparison under its fields: the offset of each pair and what it did to the running
+ * reading (diagnose.js moves the running reading by the offset; over 3 K it is also flagged as suspect). */
+function renderZ() {
+  const el = $("zres");
+  if (!el) return;
+  const m = coreInput(), v = (k) => (m[k] && Number.isFinite(m[k].v) ? m[k].v : NaN);
+  const rows = [];
+  for (const [a, b, k] of STANDSTILL) {
+    const off = v(a) - v(b);
+    if (!Number.isFinite(off)) continue;
+    const pair = `${tr("field." + a)[2]} − ${tr("field." + b)[2]}`, run = tr("field." + k)[0].toLowerCase(), x = v(k);
+    const offTxt = (off > 0 ? "+" : "") + fmt(off, 1) + " K";
+    let txt, cls;
+    if (Math.abs(off) <= 0.3) { txt = t("zres.match"); cls = "ok"; }
+    else if (!Number.isFinite(x)) { txt = t("zres.noRun", { run }); cls = "info"; }
+    else { txt = t("zres.corrected", { run, a: fmt(x, 1), b: fmt(x + off, 1) }); cls = Math.abs(off) > 3 ? "warn" : "ok"; if (Math.abs(off) > 3) txt += " " + t("zres.large"); }
+    rows.push(`<div class="zrow ${cls}"><b>${esc(pair)}: ${esc(offTxt)}</b> → ${esc(txt)}</div>`);
+  }
+  el.innerHTML = rows.length ? `<h4>${esc(t("zres.title"))}</h4>${rows.join("")}` : "";
 }
 function renderDerived() {
   const el = $("derived");
@@ -458,7 +479,7 @@ function bind() {
     else if (el.id === "selPU") { st.pUnit = el.value; save(); renderFields(); renderAnalysis(); }
     else if (el.dataset.f) {
       const x = parse(el.value), k = el.dataset.f;
-      st.m[k] = st.m[k] || { v: NaN, src: "sensor" };
+      st.m[k] = st.m[k] || { v: NaN, src: "none" };
       const was = st.m[k].src;
       st.m[k].v = x;
       if (!Number.isFinite(x)) st.m[k].src = "none";
