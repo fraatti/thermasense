@@ -1,7 +1,7 @@
 /* ThermaSense user interface: Analysis (log p-h with tappable measuring points), symptom-first
  * troubleshooting and About. State is kept in localStorage on this device only. */
 import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
-import { analyse, CAUSES } from "../core/diagnose.js";
+import { analyse, CAUSES, RULES, limitOf } from "../core/diagnose.js";
 import { FIELDS, GROUPS, DEFAULT_REF, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
 import { SYMPTOMS, NODES } from "../data/symptoms.js";
@@ -67,7 +67,11 @@ function renderSetup() {
 }
 
 let R = null, XY = null;
-const stat = (k, x) => {
+const stat = (k, x, f = {}) => {
+  if (k === "dsh" && Number.isFinite(x)) {
+    const hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f);
+    return x > hi + 10 || x < lo - 5 ? "bad" : x > hi || x < lo ? "warn" : "ok";
+  }
   const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dta: [2.5, 7, 1.5, 9], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7] }[k];
   if (!lim || !Number.isFinite(x)) return "";
   return x < lim[2] || x > lim[3] ? "bad" : x < lim[0] || x > lim[1] ? "warn" : "ok";
@@ -87,7 +91,7 @@ function renderAnalysis() {
     $("chartEmpty").hidden = true;
     const ann = [];
     if (Number.isFinite(c.f.sh)) ann.push({ i: 0, txt: `SH ${fmt(c.f.sh)} K`, s: stat("sh", c.f.sh), dx: 14, dy: 26 });
-    if (Number.isFinite(c.f.dsh)) ann.push({ i: 1, txt: `Td−Tc ${fmt(c.f.dsh, 0)} K`, s: stat("dsh", c.f.dsh), dx: -16, dy: -24, anchor: "end" });
+    if (Number.isFinite(c.f.dsh)) ann.push({ i: 1, txt: `Td−Tc ${fmt(c.f.dsh, 0)} K`, s: stat("dsh", c.f.dsh, c.f), dx: -16, dy: -24, anchor: "end" });
     if (Number.isFinite(c.f.sc)) ann.push({ i: 2, txt: `SC ${fmt(c.f.sc)} K`, s: stat("sc", c.f.sc), dx: 16, dy: -24 });
     const bands = [];
     if (c.lo.est) bands.push([th.pMid(c.t0M - c.lo.u), th.pMid(c.t0M + c.lo.u)]);
@@ -102,10 +106,10 @@ function renderAnalysis() {
 
 function renderFigs(c) {
   const f = c.f, e = c.est;
-  const fig = (k, v, unit, d = 1, est = e[k]) => (Number.isFinite(v) ? `<div class="fig ${stat(k, v)} ${est ? "est" : ""}"><b>${fmt(v, d)}${unit ? " " + unit : ""}</b><span>${esc(t("fig." + k))}</span></div>` : "");
+  const fig = (k, v, unit, d = 1, est = e[k]) => (Number.isFinite(v) ? `<div class="fig ${stat(k, v, f)} ${est ? "est" : ""}"><b>${fmt(v, d)}${unit ? " " + unit : ""}</b><span>${esc(t("fig." + k))}</span></div>` : "");
   $("figs").innerHTML =
-    `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar</span></div>` +
-    `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar</span></div>` +
+    `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
+    `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
     fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dta", f.dta, "K") + fig("dti", f.dti, "K", 0) +
     fig("q", f.q, "kW") + fig("cop", f.cop, "", 2) + fig("eta", f.eta, "", 2) + fig("pr", f.pr, "", 1);
 }
@@ -118,7 +122,7 @@ function renderDiag() {
   else {
     const top = R.causes[0], ct = tr("cause." + top.id);
     h = `<h2>${esc(t("diag." + R.confidence))}: <em>${esc(ct[0])}</em></h2>` +
-      `<ul class="why">${top.because.map((b) => `<li>${esc(t("rule." + b.id, { x: fmt(b.x, b.f === "eta" ? 2 : Math.abs(b.x) >= 20 ? 0 : 1) }))}${b.est ? ` <small>(${esc(t("diag.estNote"))})</small>` : ""}</li>`).join("")}</ul>` +
+      `<ul class="why">${top.because.map((b) => `<li>${esc(t("rule." + b.id, { x: fmt(b.x, b.f === "eta" ? 2 : Math.abs(b.x) >= 20 ? 0 : 1), lim: fmt(b.lim, b.f === "eta" ? 2 : 0) }))}${b.est ? ` <small>(${esc(t("diag.estNote"))})</small>` : ""}</li>`).join("")}</ul>` +
       `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p><span class="who">${esc(t("diag.who"))}: ${esc(t("who." + top.who))}</span>` +
       `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
   }
@@ -152,7 +156,7 @@ function rowHtml(f) {
   const unit = f.unit === "bar" ? (st.pUnit === "g" ? "bar(g)" : "bar(a)") : f.unit || "°C";
   const val = v.src === "none" || !Number.isFinite(v.v) ? "" : String(v.v).replace(".", getLang() === "fi" ? "," : ".");
   return `<div class="row" id="row-${f.id}"><label class="nm" for="in-${f.id}">${f.pt ? f.pt + " · " : ""}${esc(name)}<small>${esc(loc)}</small></label>` +
-    `<input id="in-${f.id}" inputmode="decimal" autocomplete="off" data-f="${f.id}" value="${val}" placeholder="${unit}" ${miss ? "disabled" : ""}>` +
+    `<input id="in-${f.id}" inputmode="decimal" autocomplete="off" data-f="${f.id}" value="${val}" placeholder="${unit}">` +
     `<button type="button" class="src ${v.src}" data-src="${f.id}" aria-label="${esc(t("src.change", { src: srcLabel(v.src) }))}">${esc(srcLabel(v.src))}</button>` +
     (miss || v.src === "own" ? `<div class="how">${esc(t(miss ? "missing" : "ownNote"))} <button type="button" class="lnk" data-how="${f.id}">${esc(t("measure"))} →</button></div>` : "") + `</div>`;
 }
@@ -183,6 +187,7 @@ function openPop(n, focus = true) {
   const c = R?.cyc;
   if (!c || !XY) return;
   const q = c.pts.find((p) => p.n === n), f = FIELDS.find((x) => x.pt === n), pop = $("pop"), v = st.m[f.id] || { v: NaN, src: "none" };
+  if (!q || !Number.isFinite(q.h) || !Number.isFinite(q.p)) return;
   const svg = $("mainChart"), sc = svg.clientWidth / svg.viewBox.baseVal.width, wrapW = $("chartWrap").clientWidth;
   const px = XY.X(q.h) * sc, py = XY.Y(q.p) * sc;
   let x = px + 16, y = py - 20;
@@ -192,11 +197,11 @@ function openPop(n, focus = true) {
   const extra = n === 1 ? `Te ${fmt(c.t0)} °C → SH ${fmt(c.f.sh)} K` : n === 2 ? `Tc ${fmt(c.tc)} °C → Td−Tc ${fmt(c.f.dsh, 0)} K` : n === 3 ? `Tc ${fmt(c.tcB)} °C → SC ${fmt(c.f.sc)} K` : `T4 ${fmt(c.T4)} °C · Te ${fmt(c.t0)} °C`;
   const name = tr("field." + f.id)[0], none = v.src === "none";
   pop.innerHTML = `<h3>${n} · ${esc(name)}<button type="button" class="x" id="popX" aria-label="${esc(t("chart.close"))}">×</button></h3>` +
-    `<div class="poprow"><input id="popIn" inputmode="decimal" autocomplete="off" aria-label="${esc(name)}" data-f="${f.id}" value="${none || !Number.isFinite(v.v) ? "" : String(v.v).replace(".", getLang() === "fi" ? "," : ".")}" placeholder="°C" ${none ? "disabled" : ""}>` +
+    `<div class="poprow"><input id="popIn" inputmode="decimal" autocomplete="off" aria-label="${esc(name)}" data-f="${f.id}" value="${none || !Number.isFinite(v.v) ? "" : String(v.v).replace(".", getLang() === "fi" ? "," : ".")}" placeholder="°C">` +
     `<button type="button" class="src ${v.src}" data-src="${f.id}">${esc(srcLabel(v.src))}</button></div>` +
     `<div class="note">${extra}</div><div class="how"><button type="button" class="lnk" data-how="${f.id}">${esc(t("measure"))} →</button></div>`;
   pop.hidden = false;
-  if (focus) { const i = $("popIn"); if (!i.disabled) i.focus({ preventScroll: true }); }
+  if (focus) $("popIn").focus({ preventScroll: true });
   document.querySelectorAll(".row.hl").forEach((e) => e.classList.remove("hl"));
   $("row-" + f.id)?.classList.add("hl");
 }
@@ -229,7 +234,8 @@ function renderSymptom() {
     side.innerHTML = `<h2>${esc(t("sym.howTitle"))}</h2><ol>${tr("sym.how").map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
     return;
   }
-  const cs = symShares(), trail = `<ol class="trail"><li><b>${esc(tr("sym." + sy.sym)[0])}</b></li>${sy.trail.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
+  const trailText = ([node, i]) => (i === "skip" ? t("sym.trailNo", { q: tr("q." + node)[0].replace(/\?$/, "") }) : tr("q." + node)[2 + i][0]);
+  const cs = symShares(), trail = `<ol class="trail"><li><b>${esc(tr("sym." + sy.sym)[0])}</b></li>${sy.trail.map((x) => `<li>${esc(trailText(x))}</li>`).join("")}</ol>`;
   side.innerHTML = `<h2>${esc(t(sy.node === "end" ? "sym.final" : "sym.now"))}</h2>${candidates(cs)}<p class="note">${esc(t("diag.shareNote"))}</p>`;
   if (sy.node !== "end") {
     const n = NODES[sy.node], q = tr("q." + sy.node), answers = q.slice(2);
@@ -244,18 +250,18 @@ function renderSymptom() {
     `<div class="actions"><a class="btn" href="#analysis">${esc(t("sym.toAnalysis"))}</a><button type="button" class="btn sec" data-back>${esc(t("sym.back"))}</button><button type="button" class="btn sec" data-reset>${esc(t("sym.restart"))}</button></div>`;
 }
 function answer(i) {
-  const n = NODES[sy.node], q = tr("q." + sy.node);
+  const n = NODES[sy.node];
   if (i === "skip") {
     if (n.how) showHow(n.how);
     sy.hist.push([sy.node, {}]);
-    sy.trail.push(t("sym.trailNo", { q: q[0].replace(/\?$/, "") }));
+    sy.trail.push([sy.node, "skip"]);
     // without a reading the neutral (middle) answer's path is followed
     sy.node = (n.a[1] || n.a[0]).next;
   } else {
     const a = n.a[i];
     for (const [k, w] of Object.entries(a.w)) sy.sc[k] = (sy.sc[k] || 0) + w;
     sy.hist.push([sy.node, a.w]);
-    sy.trail.push(q[2 + i][0]);
+    sy.trail.push([sy.node, i]);
     sy.node = a.next;
   }
   renderSymptom();
@@ -292,7 +298,14 @@ function bind() {
     const b = e.target.closest("button,[data-pt]");
     if (!b) return;
     const d = b.dataset;
-    if (d.type) { st.type = d.type; st.ref = DEFAULT_REF[d.type]; loadExample(st.ex); $("pop").hidden = true; save(); route(); }
+    if (d.type) {
+      st.type = d.type;
+      // an example is swapped for the same example of the new type; own values are kept (coreInput
+      // uses only the fields of the type) and so is the chosen refrigerant
+      if (st.ex && EXAMPLES.some((e) => e.type === st.type && e.id === st.ex)) loadExample(st.ex);
+      else st.ex = "";
+      st.sel = null; $("pop").hidden = true; save(); route();
+    }
     else if (d.pt) { st.sel = +d.pt; renderAnalysis(); openPop(st.sel); }
     else if (d.src) {
       const v = (st.m[d.src] = st.m[d.src] || { v: NaN, src: "none" });
@@ -319,11 +332,15 @@ function bind() {
     else if (el.dataset.f) {
       const x = parse(el.value), k = el.dataset.f;
       st.m[k] = st.m[k] || { v: NaN, src: "sensor" };
+      const was = st.m[k].src;
       st.m[k].v = x;
       if (!Number.isFinite(x)) st.m[k].src = "none";
+      else if (was === "none") st.m[k].src = "sensor";
       st.ex = ""; save();
       if (el.id === "popIn") { const r = $("in-" + k); if (r) r.value = el.value; }
-      renderSetup(); renderAnalysis();
+      renderSetup();
+      if (st.m[k].src !== was) renderFields();
+      renderAnalysis();
     }
   });
   document.addEventListener("keydown", (e) => {

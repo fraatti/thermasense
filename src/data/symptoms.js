@@ -97,6 +97,7 @@ export const NODES = {
   hot1: { how: "td", a: [
     { w: { sensor: 2 }, next: "hot2" }, // > 125 °C or jumping
     { w: {}, next: "hot3" }, // 90–125 °C
+    { w: { sensor: 0.5, undercharge: -0.5 }, next: "hot2" }, // below 90 °C, 15 K or more above supply: normal reading
     { w: { sensor: 2, txv_flood: 1 }, next: "end" }, // < 15 K above supply
   ] },
   hot2: { how: "td", a: [

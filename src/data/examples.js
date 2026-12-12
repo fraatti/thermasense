@@ -21,5 +21,5 @@ export const EXAMPLES = [
   { id: "healthy", type: "ILP", ref: "R32", expect: "healthy",
     m: { huone: S(21), puhallus: O(42), ulko: S(0), ulkoout: O(-4), td: S(76), lauh: S(44), hoyr: S(-7), teho: O(0.9), taaj: S(50) } },
   { id: "undercharge", type: "ILP", ref: "R32", expect: "undercharge",
-    m: { huone: S(21), puhallus: O(31), ulko: S(0), ulkoout: O(-1), td: S(102), lauh: S(36), hoyr: S(-13), teho: O(1.0), taaj: S(90) } },
+    m: { huone: S(21), puhallus: O(31), ulko: S(0), ulkoout: O(-1), td: S(122), lauh: S(36), hoyr: S(-13), teho: O(1.0), taaj: S(90) } },
 ];

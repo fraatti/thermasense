@@ -12,7 +12,10 @@ export function drawPH(svg, o) {
   const H = Math.round(W < 600 ? Math.max(300, W * 0.95) : Math.max(260, Math.min(W * 0.66, 540)));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("height", H);
-  const th = o.th, cyc = o.cycle, gh = o.ghost || [];
+  const th = o.th, cyc = o.cycle, gh = [...(o.ghost || [])];
+  const ok = (q) => Number.isFinite(q.h) && Number.isFinite(q.p) && q.p > 0;
+  if (!cyc.every(ok)) { svg.innerHTML = ""; return { X: () => NaN, Y: () => NaN }; }
+  if (!gh.every(ok)) gh.length = 0;
   const all = [...cyc, ...gh];
   const pmin = Math.min(...all.map((q) => q.p)) * 0.55, pmax = Math.max(Math.max(...all.map((q) => q.p)) * 1.9, th.d.crit[1] * 1.12);
   const hmin = Math.min(...all.map((q) => q.h)) - 25, hmax = Math.max(...all.map((q) => q.h)) + (compact ? 25 : 45);
