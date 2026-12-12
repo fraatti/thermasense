@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Thermo, REFRIGERANTS } from "../src/core/thermo.js";
-import { analyseCycle } from "../src/core/cycle.js";
+import { analyseCycle, airApproach } from "../src/core/cycle.js";
 import { analyse } from "../src/core/diagnose.js";
 import { checkPlausibility } from "../src/core/plausibility.js";
 import { EXAMPLES } from "../src/data/examples.js";
@@ -216,4 +216,13 @@ test("exhaust air: a small air flow cools the exhaust air far down and points to
   // the air after the evaporator cannot be warmer than the exhaust air
   const sw = analyse(TH.R407C, { ...base, poisto: S(-1), jate: S(21) }, { type: "PILP" });
   assert.ok(sw.checks.some((c) => c.id === "exh_reversed"));
+});
+
+test("air evaporator approach follows the compressor speed (tests/forum/approach-air.md)", () => {
+  assert.deepEqual(airApproach(NaN), { a: 10, u: 5 });
+  assert.equal(airApproach(60).a, 10);
+  assert.ok(Math.abs(airApproach(30).a - 7.07) < 0.01);
+  assert.ok(Math.abs(airApproach(90).a - 12.25) < 0.01);
+  assert.equal(airApproach(500).a, airApproach(120).a);
+  assert.equal(airApproach(60).u, 3);
 });

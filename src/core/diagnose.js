@@ -12,7 +12,7 @@
  * points to its sensor, while several readings that move together the way a fingerprint predicts point to a
  * process fault (research notes 4.2, "odotusmalli").
  */
-import { analyseCycle, expectedCycle, directFeatures } from "./cycle.js";
+import { analyseCycle, expectedCycle, directFeatures, airApproach } from "./cycle.js";
 import { checkPlausibility, suspectFields } from "./plausibility.js";
 
 /** Causes: who can fix it (self = the owner, hvac = plumber/installer, ref = refrigeration technician
@@ -76,7 +76,10 @@ export const RULES = [
   { id: "iunb_high", f: "iUnb", dir: "above", lim: 10, src: "NEMA MG 1; vianhaku cop5" },
   { id: "appr_cond_high", f: "apprCond", dir: "above", lim: 6, src: "vianhaku 3.1" },
   { id: "appr_evap_high", f: "apprEvap", dir: "above", lim: 8, src: "vianhaku 3.1" },
-  { id: "appr_air_high", f: "apprAir", dir: "above", lim: 12, src: "approach-air.md: M07, M08, Vitocal 252-A" },
+  // air evaporator: the expected approach at the compressor speed + 4 K (14 K at 60 Hz or with no speed, 11 K at
+  // 30 Hz, 16 K at 90 Hz). Healthy on/off units run 11–14 K at full load, and frost adds 5–8 K before a defrost,
+  // so a reading just before a defrost is not a fault by itself (tests/forum/approach-air.md)
+  { id: "appr_air_high", f: "apprAir", dir: "above", lim: (f) => airApproach(f.hz).a + 4, src: "approach-air.md: Xu 2026, ACHR, OEM" },
   { id: "appr_exh_high", f: "apprExh", dir: "above", lim: 10, src: "vianhaku 3.1 (lamellihöyrystin)" },
   { id: "appr_exhin_high", f: "apprExhIn", dir: "above", lim: 34, src: "Shirani 2021 + vianhaku 3.1" },
 ];

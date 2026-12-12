@@ -16,7 +16,9 @@ export const READ_U = { sensor: 0.7, own: 1.0 };
 export const APPROACH = {
   condSupply: 3, condSupplyU: 3, // levylauhdutin: Tc ≈ menovesi + 2…5 K
   evapBrine: 4, evapBrineU: 3, // liuoshöyrystin: Te ≈ liuos ulos − 2…5 K
-  evapAir: 10, evapAirU: 5, // ilmahöyrystin: Te ≈ ulkoilma − 5…15 K (tests/forum/approach-air.md)
+  // ilmahöyrystin: Te ≈ ulkoilma − 10 K suunnittelunopeudella (60 Hz), kasvaa kierrosten mukana (airApproach).
+  // Ilman taajuutta 5…15 K, taajuuden kanssa ±3 K. Lähteet: tests/forum/approach-air.md
+  evapAir: 10, evapAirU: 5, evapAirHzU: 3,
   condRoom: 20, condRoomU: 5, // ILP sisäyksikkö: Tc ≈ huoneilma + 15…25 K
   // poistoilmahöyrystin (PILP): lähde on huoneilma noin +20 °C. Kenttämittauksessa (Shirani ym. 2021) poistoilma
   // 18,5 °C ja jäteilma käynnin aikana −3,4 °C, eli ilma jäähtyy noin 22 K. Höyrystyminen jäteilmasta oletuksena
@@ -35,6 +37,15 @@ export const CP_WATER = 4.18; // kJ/(kg K), density taken as 1 kg/l
 export const CP_BRINE = 3.9, RHO_BRINE = 0.97;
 
 const fin = Number.isFinite;
+
+/** Air evaporator approach (outdoor air − evaporating dew point), K, and its uncertainty. The fan's air flow
+ *  barely follows the load, so the approach grows with the compressor speed: about 10 K at the design speed
+ *  (60 Hz), 7 K at 30 Hz and 12 K at 90 Hz, ∝ √(hz/60) (Xu et al. 2026 tests at 30–90 Hz; Arotherm 5 K at low
+ *  speed; US on/off units 11–14 K at full load). Without the speed: 10 ± 5 K. See tests/forum/approach-air.md. */
+export function airApproach(hz) {
+  if (!fin(hz)) return { a: APPROACH.evapAir, u: APPROACH.evapAirU };
+  return { a: APPROACH.evapAir * Math.sqrt(Math.min(120, Math.max(20, hz)) / 60), u: APPROACH.evapAirHzU };
+}
 const hyp = (...a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0));
 
 export function reader(m) {
@@ -63,7 +74,10 @@ function lowSide(th, r, ctx, h3) {
     if (r.has("poisto")) return { p: th.pDew(r.v("poisto") - APPROACH.evapExhIn), how: "poisto", u: APPROACH.evapExhInU, est: true };
     return null;
   }
-  if (ctx.type !== "MLP" && r.has("ulko")) return { p: th.pDew(r.v("ulko") - APPROACH.evapAir), how: "ulko", u: APPROACH.evapAirU, est: true };
+  if (ctx.type !== "MLP" && r.has("ulko")) {
+    const ap = airApproach(r.v("taaj"));
+    return { p: th.pDew(r.v("ulko") - ap.a), how: "ulko", u: ap.u, est: true };
+  }
   return null;
 }
 
@@ -226,7 +240,7 @@ export function expectedCycle(th, m, ctx) {
   else if (ctx.type === "MLP" && r.has("lout")) tE = r.v("lout") - APPROACH.evapBrine;
   else if (ctx.type === "PILP" && r.has("jate")) tE = r.v("jate") - APPROACH.evapExh;
   else if (ctx.type === "PILP" && r.has("poisto")) tE = r.v("poisto") - APPROACH.evapExhIn;
-  else if (ctx.type !== "PILP" && r.has("ulko")) tE = r.v("ulko") - APPROACH.evapAir;
+  else if (ctx.type !== "PILP" && r.has("ulko")) tE = r.v("ulko") - airApproach(r.v("taaj")).a;
   if (!fin(tcM) || !fin(tE)) return null;
   const p2 = th.pMid(tcM), p1 = th.pDew(tE), t0 = th.tDew(p1);
   const T1 = t0 + APPROACH.sh, h1 = th.hVap(p1, T1), h2 = predictH2(th, p1, p2, T1);

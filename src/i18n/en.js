@@ -86,7 +86,7 @@ export default {
     dtw_high: "Heating ΔT {x} K (normal 5–10 K)", dtw_low: "Heating ΔT only {x} K: low output", dtb_high: "Brine ΔT {x} K (normal 2–5 K)", dtb_low: "Brine ΔT only {x} K: the evaporator takes little heat",
     dti_high: "Supply air {x} K above the room: low air flow (fan or filter)", dti_low: "Supply air only {x} K above room air (typically 15–25 K)", suc_above_brine: "Suction gas {x} K warmer than the incoming brine",
     iunb_high: "Phase currents differ by {x} % of the mean (normal below 10 %)", td_residual_high: "Discharge {x} K above the prediction", eta_low: "COP only {x} against the expected (normal 0.4–0.6, 0.5 = expected)", appr_cond_high: "Condensing {x} K above the supply water (normal 2–5 K)",
-    appr_evap_high: "Evaporating (dew point) {x} K below the brine (normal 2–5 K)", appr_air_high: "Evaporating (dew point) {x} K below the outdoor air (inverter units usually 5–12 K)",
+    appr_evap_high: "Evaporating (dew point) {x} K below the brine (normal 2–5 K)", appr_air_high: "Evaporating (dew point) {x} K below the outdoor air (a healthy unit about 5–15 K, more at high compressor speed and with frost)",
     dta_high: "Exhaust air cools {x} K (usually about 15–26 K): low air flow (filter, fan or air flow setting)", dta_low: "Exhaust air cools only {x} K: the evaporator takes little heat",
     appr_exh_high: "Evaporating (dew point) {x} K below the air after the evaporator (usually 3–9 K)", appr_exhin_high: "Evaporating (dew point) {x} K below the exhaust air (usually 22–32 K)" },
   cause: {
