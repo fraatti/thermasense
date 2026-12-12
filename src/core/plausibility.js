@@ -33,6 +33,13 @@ export function checkPlausibility(m, ctx, cyc) {
   if (r.has("lin") && r.has("lout") && !bad("lin") && !bad("lout") && r.v("lin") - r.v("lout") > 12) add("dtb_extreme", "warn", ["lin", "lout"], { x: r.v("lin") - r.v("lout") });
   if (r.has("meno") && r.has("paluu") && !bad("meno") && !bad("paluu") && r.v("meno") - r.v("paluu") > 20) add("dtw_extreme", "warn", ["meno", "paluu"], { x: r.v("meno") - r.v("paluu") });
   if (ctx.type === "ILP" && r.has("puhallus") && r.has("huone") && r.v("puhallus") < r.v("huone")) add("air_reversed", "fault", ["puhallus", "huone"], {});
+  // standstill: pairs that should read the same; an offset is corrected (diagnose.js), a large one is suspect
+  for (const [a, b] of [["s_meno", "s_paluu"], ["s_lin", "s_lout"]]) {
+    if (!r.has(a) || !r.has(b)) continue;
+    const off = r.v(a) - r.v(b), run = a === "s_meno" ? ["meno", "paluu"] : ["lin", "lout"];
+    if (Math.abs(off) > 3) add("standstill_offset", "warn", run, { off, a: r.v(a), b: r.v(b) });
+    else if (Math.abs(off) > 0.3) add("standstill_corrected", "info", run, { off });
+  }
   // pressure switch settings of the chosen preset (bar(g)): past them the unit would already have stopped
   const tr = ctx.traits || {}, ATM = 1.01325;
   if (r.has("lp") && Number.isFinite(tr.lpCut) && r.v("lp") < tr.lpCut + ATM) add("lp_below_cutout", "warn", ["lp"], { x: r.v("lp") - ATM, cut: tr.lpCut });
@@ -69,6 +76,8 @@ export function checkPlausibility(m, ctx, cyc) {
     // negative superheat or subcooling: one of the two readings is wrong (or the estimate does not fit)
     if (Number.isFinite(cyc.f.sh) && cyc.f.sh < -Math.max(1.5, cyc.u.sh)) add(cyc.lo.est ? "sh_negative_est" : "sh_negative", cyc.lo.est ? "warn" : "fault", cyc.lo.est ? ["imu"] : ["imu", cyc.lo.how], { x: cyc.f.sh });
     if (Number.isFinite(cyc.f.sc) && cyc.f.sc < -Math.max(1.5, cyc.u.sc)) add(cyc.hi.est ? "sc_negative_est" : "sc_negative", cyc.hi.est ? "warn" : "fault", cyc.hi.est ? ["neste"] : ["neste", cyc.hi.how], { x: cyc.f.sc });
+    // heat balance: a mismatch over 25 % means a flow, power or temperature reading is wrong (Li, Yu & Braun 2011)
+    if (Number.isFinite(cyc.f.ebal) && Math.abs(cyc.f.ebal) > 0.25) add("energy_balance", "warn", ["virtaus", "lvirtaus", "teho"], { x: cyc.f.ebal * 100, q: cyc.f.q, qe: cyc.f.qEvap });
     if (Number.isFinite(cyc.f.eta) && cyc.f.eta > 0.7) add("cop_impossible", "fault", ["virtaus", "teho"], { cop: cyc.f.cop, eta: cyc.f.eta });
     if (cyc.lo.est) add("te_estimated", "info", [cyc.lo.how], { u: cyc.lo.u });
     if (cyc.hi.est) add("tc_estimated", "info", [cyc.hi.how], { u: cyc.hi.u });

@@ -158,3 +158,17 @@ test("presets: a superheat-type pump runs hot without being called undercharged,
   const lp = analyse(th, { meno: S(35), paluu: S(29), lp: S(1.6) }, { type: "MLP", traits: presetTraits("thermia") });
   assert.ok(lp.checks.some((c) => c.id === "lp_below_cutout"));
 });
+
+test("standstill offset corrects the running pair, and a heat balance mismatch is flagged", () => {
+  // return sensor reads 2 K low: at standstill supply 30.0, return 28.0; running ΔT 9 K looks high, really 7 K
+  const m = { meno: S(35), paluu: S(26), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(2), s_meno: S(30), s_paluu: S(28) };
+  const r = analyse(TH.R407C, m, { type: "MLP" });
+  assert.deepEqual(r.corrections.map((c) => c.field), ["paluu"]);
+  assert.ok(Math.abs(r.cyc.f.dtw - 7) < 1e-9, String(r.cyc.f.dtw));
+  assert.ok(r.checks.some((c) => c.id === "standstill_corrected"));
+  // condenser 20 l/min × 7 K = 9.8 kW, evaporator 25 l/min × 3 K = 4.7 kW, power 1.9 kW: 3.4 kW missing
+  const e = analyse(TH.R407C, { ...m, s_meno: undefined, s_paluu: undefined, paluu: S(28), virtaus: S(20), lvirtaus: S(25), teho: S(1.9) }, { type: "MLP" });
+  assert.ok(e.checks.some((c) => c.id === "energy_balance"), JSON.stringify(e.cyc.f.ebal));
+  const ok = analyse(TH.R407C, { ...m, s_meno: undefined, s_paluu: undefined, paluu: S(28), virtaus: S(20), lvirtaus: S(40), teho: S(2.2) }, { type: "MLP" });
+  assert.ok(!ok.checks.some((c) => c.id === "energy_balance"), JSON.stringify(ok.cyc.f.ebal));
+});
