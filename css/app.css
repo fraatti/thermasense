@@ -157,7 +157,7 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 .phcur .phxd{fill:var(--acc)}
 .phcur .phhl{fill:none;stroke:var(--acc);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;opacity:.4}
 .phcur .phhlc{fill:none;stroke:var(--acc);stroke-width:3;opacity:.7}
-.phinfo{position:relative;min-height:3.4em;margin:8px 0 4px;padding:8px 34px 8px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;line-height:1.45}
+.phinfo{position:relative;min-height:4.9em;margin:8px 0 4px;padding:8px 34px 8px 12px;border:1px solid var(--line);border-radius:12px;font-size:14px;line-height:1.45}
 .phinfo .hint{color:var(--mut)}
 .phinfo .phclr{position:absolute;top:4px;right:6px}
 .phinfo .phread{margin-top:4px;color:var(--mut);font-variant-numeric:tabular-nums;font-size:13px}
