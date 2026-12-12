@@ -33,6 +33,10 @@ export function checkPlausibility(m, ctx, cyc) {
   if (r.has("lin") && r.has("lout") && !bad("lin") && !bad("lout") && r.v("lin") - r.v("lout") > 12) add("dtb_extreme", "warn", ["lin", "lout"], { x: r.v("lin") - r.v("lout") });
   if (r.has("meno") && r.has("paluu") && !bad("meno") && !bad("paluu") && r.v("meno") - r.v("paluu") > 20) add("dtw_extreme", "warn", ["meno", "paluu"], { x: r.v("meno") - r.v("paluu") });
   if (ctx.type === "ILP" && r.has("puhallus") && r.has("huone") && r.v("puhallus") < r.v("huone")) add("air_reversed", "fault", ["puhallus", "huone"], {});
+  // pressure switch settings of the chosen preset (bar(g)): past them the unit would already have stopped
+  const tr = ctx.traits || {}, ATM = 1.01325;
+  if (r.has("lp") && Number.isFinite(tr.lpCut) && r.v("lp") < tr.lpCut + ATM) add("lp_below_cutout", "warn", ["lp"], { x: r.v("lp") - ATM, cut: tr.lpCut });
+  if (r.has("hp") && Number.isFinite(tr.hpCut) && r.v("hp") > tr.hpCut + ATM) add("hp_above_cutout", "warn", ["hp"], { x: r.v("hp") - ATM, cut: tr.hpCut });
   // hot gas colder than the water it heats: the sensor is loose or broken (A01: 41.6 °C while running)
   if (r.has("td")) {
     const w = Math.max(...["meno", "paluu", "lauh"].filter(r.has).map(r.v));

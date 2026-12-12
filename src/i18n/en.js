@@ -1,7 +1,7 @@
 export default {
   app: { tagline: "Heat pump fault finder", navAnalysis: "Analysis", navSymptom: "Troubleshoot", navAbout: "About", langName: "English", other: "FI", otherLabel: "Suomeksi",
     offline: "Works offline once the page has been opened.", draft: "First version. Results are indicative: work on the refrigerant circuit belongs to an F-gas certified technician." },
-  setup: { ref: "Refrigerant", type: "Unit type", mode: "Operating mode", heat: "Heating", dhw: "Hot water", example: "Example", own: "My values", clear: "Clear values",
+  setup: { ref: "Refrigerant", type: "Unit type", mode: "Operating mode", heat: "Heating", dhw: "Hot water", example: "Example", preset: "Brand or preset", presetNone: "No preset", model: "Brand and model", modelPh: "free text, e.g. Thermia Diplomat 8", traits: "The preset changes the normal ranges: {list}.", own: "My values", clear: "Clear values",
     refHint: "The refrigerant is on the unit's rating plate.", running: "Enter values from a steady run: at least 15 min after start, not during or right after a defrost." },
   types: { MLP: "Ground source", VILP: "Air to water", ILP: "Air to air" },
   chart: { title: "Refrigerant cycle on log p-h", measured: "measured", estimated: "estimated", expected: "expected healthy cycle", whatIs: "What is the two-phase region?",
@@ -12,6 +12,7 @@ export default {
   fig: { te: "Evaporating Te", tc: "Condensing Tc", sh: "Superheat SH", sc: "Subcooling SC", dsh: "Discharge superheat", dtw: "Heating ΔT", dtb: "Brine ΔT",
     dta: "Outdoor air ΔT", dti: "Indoor air ΔT", pr: "Pressure ratio", cop: "COP", carnot: "Carnot COP", eta: "COP efficiency", q: "Heat output", copCycle: "Cycle COP",
     td: "Discharge temperature", tdRes: "Discharge against the prediction", sucMinusBrine: "Suction gas against incoming brine", apprCond: "Condensing against supply water", apprEvap: "Brine out against evaporating", apprAir: "Outdoor air against evaporating" },
+  trait: { txv: "thermostatic expansion valve", eev: "electronic expansion valve: superheat says little about the charge", tdHot: "superheat-type pump: discharge superheat limit +20 K", evi: "injection: low discharge limit 8 K", tdTrip: "hot gas cut-out {v} °C", lpCut: "LP switch {v} bar(g)", hpCut: "HP limit {v} bar(g)" },
   grp: { W: "Heating side", S: "Heat source", R: "Refrigerant circuit", P: "Pressures (optional)", E: "Power and flow" },
   field: {
     meno: ["Supply water", "water leaving the condenser"], paluu: ["Return water", "water returning to the unit"],
@@ -72,6 +73,8 @@ export default {
     dtb_extreme: ["Brine ΔT {x} K", "A difference this large means the brine has almost stopped. Confirm the sensors with a surface reading before looking for a blockage."],
     dtw_extreme: ["Heating ΔT {x} K", "A difference this large means the flow has almost stopped. Confirm the supply and return sensors with a surface reading."],
     td_very_high: ["Discharge {td} °C", "Readings around 120–140 °C often point to a sensor fault. Confirm with a surface reading first."],
+    lp_below_cutout: ["Suction pressure below the switch setting", "Suction pressure {x} bar(g) is below the LP switch at {cut} bar(g). The unit would already have stopped, so the reading is wrong or an alarm is coming."],
+    hp_above_cutout: ["High pressure above the switch setting", "High pressure {x} bar(g) is above the HP limit of {cut} bar(g). The unit would already have stopped, so the reading is wrong or an alarm is coming."],
     hp_below_supply: ["High pressure too low", "Condensing at {a} °C is below the supply water {b} °C. The transmitter reads wrong or the unit is wrong."],
     hp_below_liquid: ["High pressure too low", "Bubble point {a} °C is below the liquid line {b} °C."],
     hp_above_hot: ["High pressure too high", "Dew point {a} °C is above the discharge gas {b} °C."],

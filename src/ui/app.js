@@ -4,6 +4,7 @@ import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
 import { analyse, CAUSES, RULES, limitOf } from "../core/diagnose.js";
 import { FIELDS, GROUPS, DEFAULT_REF, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
+import { PRESETS, presetTraits } from "../data/presets.js";
 import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
@@ -16,15 +17,15 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", m: {}, sel: null };
+const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", preset: "", model: "", m: {}, sel: null };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, m: st.m })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, preset: st.preset, model: st.model, m: st.m })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "mode", "pUnit", "ex"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "mode", "pUnit", "ex", "preset", "model"]) if (typeof s[k] === "string") st[k] = s[k];
       if (s.m && typeof s.m === "object") st.m = s.m;
       return true;
     }
@@ -59,6 +60,10 @@ function applyTexts() {
 
 /* ---------- analysis view ---------- */
 function renderSetup() {
+  $("selPreset").innerHTML = `<option value="">${esc(t("setup.presetNone"))}</option>` + PRESETS.map((p) => `<option value="${p.id}" ${p.id === st.preset ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  $("inModel").value = st.model; $("inModel").placeholder = t("setup.modelPh");
+  const tl = Object.entries(presetTraits(st.preset)).map(([k, v]) => t("trait." + k, { v }));
+  $("traitNote").hidden = !tl.length; $("traitNote").textContent = tl.length ? t("setup.traits", { list: tl.join("; ") }) : "";
   $("selRef").innerHTML = REFRIGERANTS.map((k) => `<option ${k === st.ref ? "selected" : ""}>${k}</option>`).join("");
   $("segType").innerHTML = ["MLP", "VILP", "ILP"].map((k) => `<button type="button" aria-pressed="${k === st.type}" data-type="${k}" title="${esc(t("types." + k))}">${k}</button>`).join("");
   $("selMode").innerHTML = ["heat", "dhw"].map((k) => `<option value="${k}" ${k === st.mode ? "selected" : ""}>${esc(t("setup." + k))}</option>`).join("");
@@ -69,7 +74,7 @@ function renderSetup() {
 let R = null, XY = null;
 const stat = (k, x, f = {}) => {
   if (k === "dsh" && Number.isFinite(x)) {
-    const hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f);
+    const tr = presetTraits(st.preset), hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
     return x > hi + 10 || x < lo - 5 ? "bad" : x > hi || x < lo ? "warn" : "ok";
   }
   const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dta: [2.5, 7, 1.5, 9], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7] }[k];
@@ -79,7 +84,7 @@ const stat = (k, x, f = {}) => {
 
 function renderAnalysis() {
   const th = REF[st.ref];
-  R = analyse(th, coreInput(), { type: st.type, mode: st.mode });
+  R = analyse(th, coreInput(), { type: st.type, mode: st.mode, traits: presetTraits(st.preset) });
   const c = R.cyc, svg = $("mainChart");
   if (!c) {
     svg.innerHTML = "";
@@ -347,6 +352,14 @@ function bind() {
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (el.id === "selRef") { st.ref = el.value; save(); renderAnalysis(); }
+    else if (el.id === "selPreset") {
+      st.preset = el.value;
+      const p = PRESETS.find((x) => x.id === st.preset);
+      if (p?.ref) st.ref = p.ref;
+      if (p?.type && p.type !== st.type) { st.type = p.type; st.ex = ""; }
+      save(); route();
+    }
+    else if (el.id === "inModel") { st.model = el.value.slice(0, 80); save(); }
     else if (el.id === "selMode") { st.mode = el.value; save(); renderAnalysis(); }
     else if (el.id === "selEx") { if (el.value) { loadExample(el.value); save(); route(); } }
     else if (el.id === "selPU") { st.pUnit = el.value; save(); renderFields(); renderAnalysis(); }

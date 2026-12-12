@@ -141,3 +141,20 @@ test("symptom search: questions for other pump types are passed by", async () =>
   assert.equal(nextNode("lp9", "VILP"), "lp3");
   for (const [id, n] of Object.entries(NODES)) if (n.types) assert.ok(n.skip, `${id} needs a skip`);
 });
+
+test("presets: a superheat-type pump runs hot without being called undercharged, an EEV unit reads the charge from subcooling", async () => {
+  const { presetTraits } = await import("../src/data/presets.js");
+  const m = { meno: S(45), paluu: S(39), lin: S(3), lout: S(0), td: S(105), neste: S(43), imu: S(2) };
+  const plain = analyse(TH.R407C, m, { type: "MLP" });
+  const hot = analyse(TH.R407C, m, { type: "MLP", traits: presetTraits("lampoassa") });
+  assert.ok(!plain.healthy && plain.fired.some((x) => x.id === "dsh_high"), JSON.stringify(plain.fired));
+  assert.ok(hot.healthy, JSON.stringify(hot.causes.map((c) => [c.id, c.p.toFixed(2)])));
+  // high superheat alone, subcooling normal: with an EEV the charge is not suspected from the superheat
+  const sh = { meno: S(35), paluu: S(29), lin: S(3), lout: S(0), td: S(85), neste: S(31), imu: S(9) };
+  const eev = analyse(TH.R407C, sh, { type: "MLP", traits: presetTraits("viessmann") });
+  assert.notEqual(eev.causes[0]?.id, "undercharge");
+  // a pressure switch setting flags a suction pressure the unit could not run at
+  const th = TH.R407C;
+  const lp = analyse(th, { meno: S(35), paluu: S(29), lp: S(1.6) }, { type: "MLP", traits: presetTraits("thermia") });
+  assert.ok(lp.checks.some((c) => c.id === "lp_below_cutout"));
+});

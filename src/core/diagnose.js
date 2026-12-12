@@ -45,13 +45,13 @@ export const RULES = [
   // (compression 65 %, SH 5 K): R32 runs some 30 K hotter than R407C, R290/R134a/R454C about 10 K cooler.
   // The upper limit never goes below S1's 40 K (Thermia R407C). The reference is pessimistic for units that
   // cool the compressor (injection, EEV), so the lower limit stays at 15 K and only drops for the cool fluids.
-  { id: "dsh_high", f: "dsh", dir: "above", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(40, f.dshRef + 5) : 40), src: "S1, vianhaku 2" },
+  { id: "dsh_high", f: "dsh", dir: "above", lim: (f, tr = {}) => (Number.isFinite(f.dshRef) ? Math.max(40, f.dshRef + 5) : 40) + (tr.tdHot ? 20 : 0), src: "S1, vianhaku 2" },
   // low hot gas: liquid reaching the compressor, but also almost no mass flow (valve stuck shut, S4, forum C09/C27)
   // or a loose sensor (A01, A03); the plausibility view asks for a surface reading
-  { id: "dsh_low", f: "dsh", dir: "below", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(8, Math.min(15, f.dshRef - 15)) : 15), src: "vianhaku 2, S4, A01" },
+  { id: "dsh_low", f: "dsh", dir: "below", lim: (f, tr = {}) => (tr.evi ? 8 : Number.isFinite(f.dshRef) ? Math.max(8, Math.min(15, f.dshRef - 15)) : 15), src: "vianhaku 2, S4, A01" },
   // 115 °C is already a fault for R407C/R410A (forum C23, C26); for hot-running fluids such as R32 the limit
   // follows the healthy discharge temperature in these conditions (Tc + dshRef) plus a 10 K margin
-  { id: "td_high", f: "td", dir: "above", lim: (f) => (Number.isFinite(f.tc) && Number.isFinite(f.dshRef) ? Math.max(115, f.tc + f.dshRef + 10) : 115), src: "S6, Copeland ZH, C23" },
+  { id: "td_high", f: "td", dir: "above", lim: (f, tr = {}) => (Number.isFinite(tr.tdTrip) ? tr.tdTrip - 5 : Number.isFinite(f.tc) && Number.isFinite(f.dshRef) ? Math.max(115, f.tc + f.dshRef + 10) : 115), src: "S6, Copeland ZH, C23" },
   { id: "sh_high", f: "sh", dir: "above", lim: 10, src: "vianhaku 2, Sporlan 10-143" },
   { id: "sh_low", f: "sh", dir: "below", lim: 2.5, src: "vianhaku 2, S21" },
   { id: "sc_low", f: "sc", dir: "below", lim: 2, src: "vianhaku 2" },
@@ -133,7 +133,7 @@ export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme"];
 
 /** Smallest margin that counts as clearly past a limit, in the feature's own unit. */
 const MIN_MARGIN = { eta: 0.02, pr: 0.2 };
-export const limitOf = (rule, f) => (typeof rule.lim === "function" ? rule.lim(f) : rule.lim);
+export const limitOf = (rule, f, traits) => (typeof rule.lim === "function" ? rule.lim(f, traits || {}) : rule.lim);
 
 const fin = Number.isFinite;
 const phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
@@ -144,12 +144,12 @@ function erf(x) { // Abramowitz–Stegun 7.1.26, |error| < 1.5e-7
 }
 
 /** Observed state of every feature: probabilities of [low, normal, high] given the value and its uncertainty. */
-function observe(f, u, est) {
+function observe(f, u, est, traits) {
   const obs = {};
   for (const rule of RULES) {
     const x = f[rule.f];
     if (!fin(x)) continue;
-    const lim = limitOf(rule, f);
+    const lim = limitOf(rule, f, traits);
     if (!fin(lim)) continue;
     const o = (obs[rule.f] ||= { f: rule.f, x, est: !!est[rule.f], lo: null, hi: null, p: [0, 1, 0] });
     const sd = Math.max(u[rule.f] ?? 0, MIN_MARGIN[rule.f] ?? 0.5) / 2;
@@ -171,6 +171,13 @@ function expect(fault, o) {
   return { q, w: (SOURCE_WEIGHT[kind] ?? 1) * (FEATURE_WEIGHT[o.f] ?? 1) };
 }
 const match = (q, p) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2];
+
+/** A unit with an electronic expansion valve holds the superheat at its setpoint, so an undercharge shows in the
+ *  subcooling and the discharge, not in the superheat (research notes 2). */
+function withTraits(id, fault, traits) {
+  if (traits.eev && id === "undercharge") return { ...fault, fp: { ...fault.fp, sh: "+0", sucMinusBrine: 0 } };
+  return fault;
+}
 
 /** Readings each feature rests on (hi/lo: the reading that placed the condensing or evaporating side). */
 function featureDeps(cyc) {
@@ -216,7 +223,8 @@ export function analyse(th, m, ctx) {
   const base = cycF || { ...directFeatures(m2), est: {} };
   const f = { ...base.f }, u = { ...base.u }, est = { ...(base.est || {}) };
   if (m2.td && fin(m2.td.v)) { f.td = m2.td.v; u.td = 0.7; est.td = false; }
-  const obs = observe(f, u, est), list = Object.values(obs);
+  const traits = ctx.traits || {};
+  const obs = observe(f, u, est, traits), list = Object.values(obs);
   res.obs = obs;
   res.fired = list.filter((o) => o.state !== 1).map((o) => {
     const side = o.state === 2 ? o.hi : o.lo;
@@ -228,7 +236,8 @@ export function analyse(th, m, ctx) {
   const healthyTerm = {};
   for (const o of list) { const { q, w } = expect(FAULTS.healthy, o); healthyTerm[o.f] = w * Math.log(match(q, o.p)); }
   const tp = TYPE_PRIOR[ctx.type] || {};
-  for (const [id, fault] of Object.entries(FAULTS)) {
+  for (const [id, fault0] of Object.entries(FAULTS)) {
+    const fault = withTraits(id, fault0, traits);
     const prior = fault.prior * (tp[id] ?? 1);
     if (!prior) continue;
     let ll = Math.log(prior);
@@ -271,7 +280,7 @@ export function analyse(th, m, ctx) {
   const faultMass = byCause.reduce((s, h) => s + h.post, 0) || 1;
 
   const describe = (h) => {
-    const fault = h.id === "sensor" ? null : FAULTS[h.id];
+    const fault = h.id === "sensor" ? null : withTraits(h.id, FAULTS[h.id], traits);
     const fit = [], against = [], because = [];
     for (const o of list) {
       if (h.id === "sensor" && (deps[o.f] || []).includes(h.field)) continue;

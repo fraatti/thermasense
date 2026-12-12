@@ -1,7 +1,7 @@
 export default {
   app: { tagline: "Lämpöpumpun vianmääritys", navAnalysis: "Analyysi", navSymptom: "Oirehaku", navAbout: "Tietoa", langName: "Suomi", other: "EN", otherLabel: "In English",
     offline: "Toimii myös ilman verkkoa, kun sivu on kerran avattu.", draft: "Ensimmäinen versio. Tulokset ovat suuntaa antavia: kylmäpiirin työt kuuluvat F-kaasupätevälle ammattilaiselle." },
-  setup: { ref: "Kylmäaine", type: "Laitetyyppi", mode: "Toimintatila", heat: "Lämmitys", dhw: "Käyttövesi", example: "Esimerkki", own: "Omat arvot", clear: "Tyhjennä arvot",
+  setup: { ref: "Kylmäaine", type: "Laitetyyppi", mode: "Toimintatila", heat: "Lämmitys", dhw: "Käyttövesi", example: "Esimerkki", preset: "Merkki tai esiasetus", presetNone: "Ei esiasetusta", model: "Merkki ja malli", modelPh: "vapaa teksti, esim. Thermia Diplomat 8", traits: "Esiasetus muuttaa normaalialueita: {list}.", own: "Omat arvot", clear: "Tyhjennä arvot",
     refHint: "Kylmäaine lukee laitteen arvokilvessä.", running: "Syötä arvot vakaasta käynnistä: vähintään 15 min käynnistyksestä, ei sulatuksen aikana tai heti sen jälkeen." },
   types: { MLP: "Maalämpö", VILP: "Ilma-vesi", ILP: "Ilmalämpö" },
   chart: { title: "Kylmäpiiri log p-h -kaaviossa", measured: "mitattu", estimated: "arvioitu", expected: "odotettu terve kierto", whatIs: "Mikä on kaksifaasialue?",
@@ -12,6 +12,7 @@ export default {
   fig: { te: "Höyrystyminen Te", tc: "Lauhtuminen Tc", sh: "Tulistus SH", sc: "Alijäähtyminen SC", dsh: "Kuumakaasun ylilämpö", dtw: "Lämmityspiirin ΔT", dtb: "Liuos-ΔT",
     dta: "Ulkoyksikön ilma-ΔT", dti: "Sisäyksikön ilma-ΔT", pr: "Painesuhde", cop: "COP", carnot: "Carnot-COP", eta: "COP-hyvyysaste", q: "Lämpöteho", copCycle: "Kierron COP",
     td: "Kuumakaasu", tdRes: "Kuumakaasu ennusteeseen nähden", sucMinusBrine: "Imukaasu tulevaan liuokseen nähden", apprCond: "Lauhtuminen menoveteen nähden", apprEvap: "Liuos ulos höyrystymiseen nähden", apprAir: "Ulkoilma höyrystymiseen nähden" },
+  trait: { txv: "termostaattinen paisuntaventtiili", eev: "elektroninen paisuntaventtiili: tulistus ei kerro täytöksestä", tdHot: "tulistuspumppu: kuumakaasun ylilämmön raja +20 K", evi: "ruiskutus: kuumakaasun alaraja 8 K", tdTrip: "kuumakaasun katkaisu {v} °C", lpCut: "LP-pressostaatti {v} bar(g)", hpCut: "HP-raja {v} bar(g)" },
   grp: { W: "Lämmityspuoli", S: "Lämmönlähde", R: "Kylmäpiiri", P: "Paineet (valinnainen)", E: "Sähkö ja virtaus" },
   field: {
     meno: ["Menovesi", "lauhduttimelta lähtevä vesi"], paluu: ["Paluuvesi", "koneelle palaava vesi"],
@@ -72,6 +73,8 @@ export default {
     dtb_extreme: ["Liuoksen ΔT {x} K", "Näin suuri ero tarkoittaa lähes pysähtynyttä liuosvirtausta. Varmista anturit pintamittauksella ennen kuin etsit virtausestettä."],
     dtw_extreme: ["Lämmityksen ΔT {x} K", "Näin suuri ero tarkoittaa lähes pysähtynyttä virtausta. Varmista meno- ja paluuanturi pintamittauksella."],
     td_very_high: ["Kuumakaasu {td} °C", "Noin 120–140 °C:n lukema viittaa usein anturivikaan. Varmista pintamittauksella ennen johtopäätöksiä."],
+    lp_below_cutout: ["Imupaine alle pressostaatin rajan", "Imupaine {x} bar(g) on alle LP-pressostaatin {cut} bar(g). Kone olisi jo pysähtynyt, joten lukema on väärin tai häly on tulossa."],
+    hp_above_cutout: ["Korkeapaine yli pressostaatin rajan", "Korkeapaine {x} bar(g) on yli HP-rajan {cut} bar(g). Kone olisi jo pysähtynyt, joten lukema on väärin tai häly on tulossa."],
     hp_below_supply: ["Korkeapaine liian pieni", "Lauhtumislämpötila {a} °C on alle menoveden {b} °C. Paineanturi näyttää väärin tai yksikkö on väärä."],
     hp_below_liquid: ["Korkeapaine liian pieni", "Kuplapiste {a} °C on alle nestelinjan {b} °C."],
     hp_above_hot: ["Korkeapaine liian suuri", "Kastepiste {a} °C on yli kuumakaasun {b} °C."],
