@@ -1,8 +1,8 @@
 export default {
   app: { tagline: "Lämpöpumpun vianmääritys", navAnalysis: "Analyysi", navSymptom: "Oirehaku", navAbout: "Tietoa", langName: "Suomi", other: "EN", otherLabel: "In English",
     offline: "Toimii myös ilman verkkoa, kun sivu on kerran avattu.", draft: "Ensimmäinen versio. Tulokset ovat suuntaa antavia: kylmäpiirin työt kuuluvat F-kaasupätevälle ammattilaiselle." },
-  setup: { ref: "Kylmäaine", type: "Laitetyyppi", mode: "Toimintatila", heat: "Lämmitys", dhw: "Käyttövesi", example: "Esimerkki", preset: "Merkki tai esiasetus", presetNone: "Ei esiasetusta", model: "Merkki ja malli", modelPh: "vapaa teksti, esim. Thermia Diplomat 8", traits: "Esiasetus muuttaa normaalialueita: {list}.", own: "Omat arvot", clear: "Tyhjennä arvot",
-    refHint: "Kylmäaine lukee laitteen arvokilvessä.", running: "Syötä arvot vakaasta käynnistä: vähintään 15 min käynnistyksestä, ei sulatuksen aikana tai heti sen jälkeen." },
+  setup: { ref: "Kylmäaine", type: "Laitetyyppi", example: "Esimerkki", own: "Omat arvot", clear: "Tyhjennä arvot",
+    refHint: "Kylmäaine lukee laitteen arvokilvessä.", running: "Syötä arvot vakaasta käynnistä: vähintään 15 min käynnistyksestä, ei sulatuksen aikana tai heti sen jälkeen. Lämmitys ja käyttövesi analysoidaan samalla tavalla: odotukset johdetaan syötetyistä lämpötiloista." },
   types: { MLP: "Maalämpö", VILP: "Ilma-vesi", ILP: "Ilmalämpö" },
   chart: { title: "Kylmäpiiri log p-h -kaaviossa", measured: "mitattu", estimated: "arvioitu", expected: "odotettu terve kierto", whatIs: "Miten luen kaavion?",
     twoPhase: "Kaksifaasialue", twoPhaseSub: "neste + höyry: kiehuu tai lauhtuu vakiolämpötilassa", liquid: "Neste", vapour: "Tulistettu höyry", vapourShort: "Höyry",
@@ -23,7 +23,6 @@ export default {
     pr: "Kompressorin painesuhde: korkeapaine jaettuna matalapaineella (absoluuttiset paineet). Mitä suurempi lämpötilanosto, sitä suurempi painesuhde ja sitä pienempi COP.",
     note: "Kierron COP on aina suurempi kuin laitteen sähköinen COP, koska siitä puuttuvat pumput, puhallin, moottorin ja taajuusmuuttajan häviöt sekä kompressorin kuoren lämpöhäviö. Ero ei ole vika. Vertaa mitattua COP:ta odotettuun COP:hen.",
   },
-  trait: { txv: "termostaattinen paisuntaventtiili", eev: "elektroninen paisuntaventtiili: tulistus ei kerro täytöksestä", tdHot: "tulistuspumppu: kuumakaasun ylilämmön raja +20 K", evi: "ruiskutus: kuumakaasun alaraja 8 K", tdTrip: "kuumakaasun katkaisu {v} °C", lpCut: "LP-pressostaatti {v} bar(g)", hpCut: "HP-raja {v} bar(g)" },
   grp: { W: "Lämmityspuoli", S: "Lämmönlähde", R: "Kylmäpiiri", P: "Paineet (valinnainen)", E: "Sähkö ja virtaus", Z: "Seisokki (valinnainen)", },
   field: {
     lvirtaus: ["Liuosvirtaus", "l/min, liuospumpun tai virtausmittarin tieto"],

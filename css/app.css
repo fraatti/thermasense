@@ -50,7 +50,7 @@ a{color:var(--acc)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);align-items:center}
 .legend i{display:inline-block;width:22px;height:0;border-top:2px solid var(--cyc);vertical-align:middle;margin-inline-end:5px}
 .legend i.g{border-top:2px dashed var(--ghost)}.legend i.e{border-top:3px dotted var(--cyc)}
-.legend i.h{border-top-color:var(--hot)}.legend i.x{border-top:2px dashed var(--warm)}.legend i.c{border-top-color:var(--cold)}
+.legend i.h{border-top-color:var(--hot)}.legend i.xp{border-top:2px dashed var(--warm)}.legend i.c{border-top-color:var(--cold)}
 .pt{cursor:pointer}.pt:focus{outline:none}.pt:focus-visible .ring{stroke:var(--acc);stroke-width:3}
 .pop{position:absolute;z-index:5;width:260px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:0 10px 30px rgba(6,34,46,.25)}
 .pop h3{display:flex;justify-content:space-between;align-items:center;margin:0}

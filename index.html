@@ -35,21 +35,17 @@
 
 <section id="v-analysis" data-view>
  <div class="setup">
-  <label><span data-t="setup.preset">Merkki tai esiasetus</span><select id="selPreset"></select></label>
-  <label><span data-t="setup.model">Merkki ja malli</span><input id="inModel" autocomplete="off"></label>
   <label><span data-t="setup.ref">Kylmäaine</span><select id="selRef"></select></label>
   <div class="lbl"><span data-t="setup.type">Laitetyyppi</span><div class="seg" id="segType" role="group"></div></div>
-  <label><span data-t="setup.mode">Toimintatila</span><select id="selMode"></select></label>
   <label><span data-t="setup.example">Esimerkki</span><select id="selEx"></select></label>
   <button type="button" class="btn sec" id="clearBtn" data-t="setup.clear">Tyhjennä arvot</button>
  </div>
  <p class="note top0" data-t="setup.running"></p>
- <p class="note top0" id="traitNote" hidden></p>
  <div class="grid">
   <div class="card">
    <div class="charthead">
     <h2 data-t="chart.title">Kylmäpiiri log p-h -kaaviossa</h2>
-    <div class="legend"><span><i class="h"></i><span data-t="chart.lgHot"></span></span><span><i class="x"></i><span data-t="chart.lgExp"></span></span><span><i class="c"></i><span data-t="chart.lgCold"></span></span><span><i class="e"></i><span data-t="chart.estimated"></span></span><span><i class="g"></i><span data-t="chart.expected"></span></span><button type="button" class="lnk" data-how="twoPhase" data-t="chart.whatIs"></button></div>
+    <div class="legend"><span><i class="h"></i><span data-t="chart.lgHot"></span></span><span><i class="xp"></i><span data-t="chart.lgExp"></span></span><span><i class="c"></i><span data-t="chart.lgCold"></span></span><span><i class="e"></i><span data-t="chart.estimated"></span></span><span><i class="g"></i><span data-t="chart.expected"></span></span><button type="button" class="lnk" data-how="twoPhase" data-t="chart.whatIs"></button></div>
     <div class="famchips" id="famChips"></div>
    </div>
    <div class="chartwrap" id="chartWrap">

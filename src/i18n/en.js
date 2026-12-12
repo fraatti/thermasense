@@ -1,8 +1,8 @@
 export default {
   app: { tagline: "Heat pump fault finder", navAnalysis: "Analysis", navSymptom: "Troubleshoot", navAbout: "About", langName: "English", other: "FI", otherLabel: "Suomeksi",
     offline: "Works offline once the page has been opened.", draft: "First version. Results are indicative: work on the refrigerant circuit belongs to an F-gas certified technician." },
-  setup: { ref: "Refrigerant", type: "Unit type", mode: "Operating mode", heat: "Heating", dhw: "Hot water", example: "Example", preset: "Brand or preset", presetNone: "No preset", model: "Brand and model", modelPh: "free text, e.g. Thermia Diplomat 8", traits: "The preset changes the normal ranges: {list}.", own: "My values", clear: "Clear values",
-    refHint: "The refrigerant is on the unit's rating plate.", running: "Enter values from a steady run: at least 15 min after start, not during or right after a defrost." },
+  setup: { ref: "Refrigerant", type: "Unit type", example: "Example", own: "My values", clear: "Clear values",
+    refHint: "The refrigerant is on the unit's rating plate.", running: "Enter values from a steady run: at least 15 min after start, not during or right after a defrost. Heating and hot water are analysed the same way: the expectations follow from the temperatures entered." },
   types: { MLP: "Ground source", VILP: "Air to water", ILP: "Air to air" },
   chart: { title: "Refrigerant cycle on log p-h", measured: "measured", estimated: "estimated", expected: "expected healthy cycle", whatIs: "How to read the chart?",
     twoPhase: "Two-phase region", twoPhaseSub: "liquid + vapour: boils or condenses at constant temperature", liquid: "Liquid", vapour: "Superheated vapour", vapourShort: "Vapour",
@@ -23,7 +23,6 @@ export default {
     pr: "The compressor's pressure ratio: high pressure divided by low pressure (absolute). The larger the temperature lift, the larger the ratio and the lower the COP.",
     note: "The cycle COP is always higher than the unit's electric COP, because it leaves out the pumps, the fan, the motor and inverter losses and the heat lost from the compressor shell. The difference is not a fault. Compare the measured COP with the expected COP.",
   },
-  trait: { txv: "thermostatic expansion valve", eev: "electronic expansion valve: superheat says little about the charge", tdHot: "superheat-type pump: discharge superheat limit +20 K", evi: "injection: low discharge limit 8 K", tdTrip: "hot gas cut-out {v} °C", lpCut: "LP switch {v} bar(g)", hpCut: "HP limit {v} bar(g)" },
   grp: { W: "Heating side", S: "Heat source", R: "Refrigerant circuit", P: "Pressures (optional)", E: "Power and flow", Z: "Standstill (optional)", },
   field: {
     lvirtaus: ["Brine flow", "l/min, from the brine pump or a flow meter"],
