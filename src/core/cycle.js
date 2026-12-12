@@ -20,6 +20,8 @@ export const APPROACH = {
   condRoom: 20, condRoomU: 5, // ILP sisäyksikkö: Tc ≈ huoneilma + 15…25 K
   sh: 5, sc: 3, etaIs: 0.65,
 };
+/** Expected COP = factor × Carnot COP: supply–source temperatures 0.5, refrigerant temperatures 0.6 (as the HA card). */
+export const COP_FACTOR = { fluid: 0.5, ref: 0.6 };
 export const CP_WATER = 4.18; // kJ/(kg K), density taken as 1 kg/l
 /** Brine (ethanol or glycol about 28 %): kJ/(kg K) and kg/l, within about 5 %. */
 export const CP_BRINE = 3.9, RHO_BRINE = 0.97;
@@ -47,8 +49,8 @@ function highSide(th, r, ctx) {
 function lowSide(th, r, ctx, h3) {
   if (r.has("lp")) return { p: r.v("lp"), how: "lp", u: 0.5, est: false };
   if (r.has("hoyr")) return { p: th.pFromEvapIn(r.v("hoyr"), h3), how: "hoyr", u: r.u("hoyr"), est: false };
-  if (ctx.type === "MLP" && r.has("lout")) return { p: th.pMid(r.v("lout") - APPROACH.evapBrine), how: "lout", u: APPROACH.evapBrineU, est: true };
-  if (ctx.type !== "MLP" && r.has("ulko")) return { p: th.pMid(r.v("ulko") - APPROACH.evapAir), how: "ulko", u: APPROACH.evapAirU, est: true };
+  if (ctx.type === "MLP" && r.has("lout")) return { p: th.pDew(r.v("lout") - APPROACH.evapBrine), how: "lout", u: APPROACH.evapBrineU, est: true };
+  if (ctx.type !== "MLP" && r.has("ulko")) return { p: th.pDew(r.v("ulko") - APPROACH.evapAir), how: "ulko", u: APPROACH.evapAirU, est: true };
   return null;
 }
 
@@ -118,20 +120,32 @@ export function analyseCycle(th, m, ctx) {
   for (const k of Object.keys(d.f)) put(k, d.f[k], d.u[k], false);
   // approaches are only meaningful when the refrigerant side was measured, not estimated from the water
   if (!hi.est && r.has("meno")) put("apprCond", tcM - r.v("meno"), hyp(hi.u, r.u("meno")), false);
-  if (!lo.est && ctx.type === "MLP" && r.has("lout")) put("apprEvap", r.v("lout") - t0M, hyp(lo.u, r.u("lout")), false);
-  if (!lo.est && ctx.type !== "MLP" && r.has("ulko")) put("apprAir", r.v("ulko") - t0M, hyp(lo.u, r.u("ulko")), false);
+  if (!lo.est && ctx.type === "MLP" && r.has("lout")) put("apprEvap", r.v("lout") - t0, hyp(lo.u, r.u("lout")), false);
+  if (!lo.est && ctx.type !== "MLP" && r.has("ulko")) put("apprAir", r.v("ulko") - t0, hyp(lo.u, r.u("ulko")), false);
   if (r.has("lin") && !sucEst) put("sucMinusBrine", T1 - r.v("lin"), hyp(r.u("imu"), r.u("lin")), false);
   put("pr", p2 / p1, 0, lo.est || hi.est);
   put("dshRef", dshRef, 0, lo.est || hi.est);
-  const carnot = (tcM + 273.15) / (tcM - t0M);
-  put("carnot", carnot, 0, lo.est || hi.est);
+  // Carnot COP and the expected COP of the whole unit (shared with the HA card): between the heat sink outlet
+  // (supply water, ILP supply air) and the heat source (brine in, outdoor air) measured heat pumps reach about
+  // 40–60 %, typically half (Preisinger et al. 2025; Dott et al. 2018; OpenEnergyMonitor), so expected = 0.5 ×.
+  // Without those temperatures the refrigerant's mean condensing and evaporating temperatures, whose Carnot COP is
+  // lower by the heat exchangers' temperature differences, with 0.6.
+  const tSnk = r.v(ctx.type === "ILP" ? "puhallus" : "meno");
+  const tSrc = r.v(ctx.type === "MLP" ? "lin" : "ulko");
+  const fluid = fin(tSnk) && fin(tSrc) && tSnk - tSrc > 5 && ctx.mode !== "defrost";
+  const [cHi, cLo] = fluid ? [tSnk, tSrc] : [tcM, t0M];
+  const carnot = (cHi + 273.15) / (cHi - cLo);
+  const copFac = fluid ? COP_FACTOR.fluid : COP_FACTOR.ref;
+  put("carnot", carnot, 0, !fluid && (lo.est || hi.est));
+  put("copExp", carnot * copFac, 0, !fluid && (lo.est || hi.est));
   if (fin(h2) && h2 > h1) put("copCycle", (h2 - h3) / (h2 - h1), 0, lo.est || hi.est || tdEst);
   if (fin(f.dtw) && r.has("virtaus")) {
     const q = (r.v("virtaus") / 60) * CP_WATER * f.dtw;
     put("q", q, 0, false);
     if (r.has("teho") && r.v("teho") > 0) {
       put("cop", q / r.v("teho"), 0, false);
-      put("eta", q / r.v("teho") / carnot, 0, lo.est || hi.est);
+      // COP against the expected one, on the scale of the supply–source Carnot COP (healthy about 0.4–0.6)
+      put("eta", (q / r.v("teho") / (carnot * copFac)) * COP_FACTOR.fluid, 0, !fluid && (lo.est || hi.est));
     }
   }
 
@@ -149,7 +163,8 @@ export function analyseCycle(th, m, ctx) {
     { n: 3, h: h3, p: p2, T: T3, field: "neste", est: liqEst || hi.est },
     { n: 4, h: h3, p: p1, T: T4, field: "hoyr", est: lo.est },
   ];
-  return { th, p1, p2, t0, t0M, T4, tc, tcB, tcM, lo, hi, pts, f, u, est, T2pred };
+  const copBasis = { fluid, hi: cHi, lo: cLo, fac: copFac };
+  return { th, p1, p2, t0, t0M, T4, tc, tcB, tcM, lo, hi, pts, f, u, est, T2pred, copBasis };
 }
 
 /** Expected healthy cycle in the same conditions (approach values, SH 5 K, SC 3 K, compression 65 %).
@@ -165,7 +180,7 @@ export function expectedCycle(th, m, ctx) {
   else if (ctx.type === "MLP" && r.has("lout")) tE = r.v("lout") - APPROACH.evapBrine;
   else if (r.has("ulko")) tE = r.v("ulko") - APPROACH.evapAir;
   if (!fin(tcM) || !fin(tE)) return null;
-  const p2 = th.pMid(tcM), p1 = th.pMid(tE), t0 = th.tDew(p1);
+  const p2 = th.pMid(tcM), p1 = th.pDew(tE), t0 = th.tDew(p1);
   const T1 = t0 + APPROACH.sh, h1 = th.hVap(p1, T1), h2 = predictH2(th, p1, p2, T1);
   if (!fin(h2)) return null;
   const h3 = th.hLiq(th.tBub(p2) - APPROACH.sc);

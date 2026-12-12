@@ -9,7 +9,7 @@ import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -17,9 +17,9 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", preset: "", model: "", m: {}, sel: null };
+const st = { lang: "fi", type: "MLP", ref: "R407C", mode: "heat", pUnit: "a", ex: "undercharge", preset: "", model: "", m: {}, sel: null, fam: null };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, preset: st.preset, model: st.model, m: st.m })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, mode: st.mode, pUnit: st.pUnit, ex: st.ex, preset: st.preset, model: st.model, m: st.m, fam: st.fam })); } catch { /* private mode */ }
 }
 function load() {
   try {
@@ -27,6 +27,7 @@ function load() {
     if (s && typeof s === "object") {
       for (const k of ["lang", "type", "ref", "mode", "pUnit", "ex", "preset", "model"]) if (typeof s[k] === "string") st[k] = s[k];
       if (s.m && typeof s.m === "object") st.m = s.m;
+      if (s.fam && typeof s.fam === "object") st.fam = s.fam;
       return true;
     }
   } catch { /* ignore */ }
@@ -72,6 +73,9 @@ function renderSetup() {
 }
 
 let R = null, XY = null;
+/* Line families on the chart: the user's choice, else isotherms, isentropes and quality lines (narrow: isotherms). */
+const FAMS = ["iso", "ise", "isd", "qual"];
+const famOf = () => st.fam || ((($("mainChart").clientWidth || 600) < 520) ? { iso: true } : { iso: true, ise: true, qual: true });
 const stat = (k, x, f = {}) => {
   if (k === "dsh" && Number.isFinite(x)) {
     const tr = presetTraits(st.preset), hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
@@ -92,6 +96,7 @@ function renderAnalysis() {
     $("chartEmpty").hidden = false;
     $("pop").hidden = true;
     $("figs").innerHTML = "";
+    $("cops").innerHTML = "";
   } else {
     $("chartEmpty").hidden = true;
     const ann = [];
@@ -101,7 +106,16 @@ function renderAnalysis() {
     const bands = [];
     if (c.lo.est) bands.push([th.pMid(c.t0M - c.lo.u), th.pMid(c.t0M + c.lo.u)]);
     if (c.hi.est) bands.push([th.pMid(c.tcM - c.hi.u), th.pMid(c.tcM + c.hi.u)]);
-    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, interactive: true, sel: st.sel });
+    // source and sink as saturation pressure levels: their gaps to the cycle are the heat exchangers' approaches
+    const m = coreInput(), val = (k) => (m[k] && Number.isFinite(m[k].v) ? m[k].v : NaN), air = st.type !== "MLP";
+    const levels = [
+      air ? { T: val("ulko"), cls: "src", name: t("chart.srcAir") }
+        : Number.isFinite(val("lout")) ? { T: val("lout"), cls: "src", name: t("chart.src") } : { T: val("lin"), cls: "src", name: t("chart.srcIn") },
+      { T: val(st.type === "ILP" ? "puhallus" : "meno"), cls: "snk", name: t(st.type === "ILP" ? "chart.snkAir" : "chart.snk") },
+    ].filter((l) => Number.isFinite(l.T));
+    const fam = famOf();
+    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel });
+    $("famChips").innerHTML = FAMS.map((k) => `<button type="button" class="chip f-${k}${fam[k] ? " on" : ""}" data-fam="${k}" aria-pressed="${!!fam[k]}">${esc(t("chart.fam_" + k))}</button>`).join("");
     renderFigs(c);
   }
   renderDiag();
@@ -116,7 +130,44 @@ function renderFigs(c) {
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
     fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dta", f.dta, "K") + fig("dti", f.dti, "K", 0) +
-    fig("q", f.q, "kW") + fig("cop", f.cop, "", 2) + fig("eta", f.eta, "", 2) + fig("pr", f.pr, "", 1);
+    fig("q", f.q, "kW") + fig("pr", f.pr, "", 1);
+  renderCop(c);
+}
+
+/* COP chips: Carnot, expected, cycle and measured COP. A tap shows what the value is and its calculation
+ * (also as a tooltip), the same explanations as the HA card. */
+let copOpen = null;
+function copInfo(c) {
+  const f = c.f, b = c.copBasis || {}, out = {};
+  const n = (v, d = 1) => fmt(v, d);
+  if (Number.isFinite(f.carnot)) {
+    const names = b.fluid ? `${fieldName(st.type === "ILP" ? "puhallus" : "meno")} ${n(b.hi)} °C, ${fieldName(st.type === "MLP" ? "lin" : "ulko")} ${n(b.lo)} °C`
+      : `Tc ${n(b.hi)} °C, Te ${n(b.lo)} °C`;
+    out.carnot = { v: f.carnot, msg: t(b.fluid ? "figx.carnot" : "figx.carnotRef"), calc: `(${n(b.hi)} + ${n(273.15, 2)}) / (${n(b.hi)} − ${n(b.lo)}) = ${n(f.carnot)} · ${names}` };
+    out.copExp = { v: f.copExp, msg: t(b.fluid ? "figx.copExp" : "figx.copExpRef"), calc: `${n(f.carnot)} × ${n(b.fac)} = ${n(f.copExp)}` };
+  }
+  if (Number.isFinite(f.copCycle)) {
+    const [h1, h2, h3] = [c.pts[0].h, c.pts[1].h, c.pts[2].h];
+    out.copCycle = { v: f.copCycle, msg: t("figx.copCycle"), calc: `(h2 − h3) / (h2 − h1) = (${n(h2, 0)} − ${n(h3, 0)}) / (${n(h2, 0)} − ${n(h1, 0)}) = ${n(f.copCycle)}` };
+  }
+  if (Number.isFinite(f.cop)) out.cop = { v: f.cop, msg: t("figx.cop"), calc: `${n(f.q)} kW / ${n(f.q / f.cop, 2)} kW = ${n(f.cop)}` };
+  if (Number.isFinite(f.eta)) out.eta = { v: f.eta, msg: t("figx.eta"), calc: `${n(f.cop)} / ${n(f.copExp)} × ${n(0.5)} = ${n(f.eta, 2)}` };
+  if (Number.isFinite(f.pr)) out.pr = { v: f.pr, msg: t("figx.pr"), calc: `${n(c.p2, 1)} bar / ${n(c.p1, 2)} bar = ${n(f.pr, 2)}` };
+  return out;
+}
+function renderCop(c) {
+  const info = copInfo(c), e = c.est, f = c.f;
+  const keys = ["carnot", "copExp", "copCycle", "cop", "eta"].filter((k) => info[k]);
+  if (!keys.length) { $("cops").innerHTML = ""; return; }
+  if (copOpen && !info[copOpen]) copOpen = null;
+  const chip = (k) => {
+    const x = info[k], d = k === "eta" ? 2 : 1;
+    return `<button type="button" class="fig cop ${stat(k, x.v, f)} ${e[k] ? "est" : ""} ${copOpen === k ? "open" : ""}" data-cop="${k}" aria-expanded="${copOpen === k}" title="${esc(x.msg + "\n" + x.calc)}"><b>${fmt(x.v, d)}</b><span>${esc(t("fig." + k))}</span></button>`;
+  };
+  const o = copOpen && info[copOpen];
+  $("cops").innerHTML = `<div class="figs">${keys.map(chip).join("")}</div>` +
+    (o ? `<p class="copinfo"><b>${esc(t("fig." + copOpen))}:</b> ${esc(o.msg)}<br><code>${esc(o.calc)}</code></p>` : "") +
+    (info.copCycle ? `<p class="note">${esc(t("figx.note"))}</p>` : "");
 }
 
 const fieldName = (id) => (tr("field." + id) || [id])[0];
@@ -324,6 +375,8 @@ function bind() {
     const b = e.target.closest("button,[data-pt]");
     if (!b) return;
     const d = b.dataset;
+    if (d.fam) { st.fam = { ...famOf(), [d.fam]: !famOf()[d.fam] }; save(); renderAnalysis(); return; }
+    if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderCop(R.cyc); return; }
     if (d.type) {
       st.type = d.type;
       // an example is swapped for the same example of the new type; own values are kept (coreInput
