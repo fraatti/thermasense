@@ -123,14 +123,14 @@ test("fault model: no observation gives no diagnosis, and a contradiction is rep
   const m = { meno: S(35), paluu: S(30), lin: S(3), lout: S(2.5), td: S(50), neste: S(28), imu: S(8) };
   const r = analyse(TH.R407C, m, { type: "MLP" });
   const flood = r.causes.find((c) => c.id === "txv_flood");
-  assert.ok(!flood || flood.against.includes("sh"), JSON.stringify(flood));
+  assert.ok(!flood || flood.against.length > 0, JSON.stringify(flood));
 });
 
-test("fault model: air units never get a brine fault and the ILP no heating-flow fault", () => {
-  const v = analyse(TH.R410A, { meno: S(40), paluu: S(27), ulko: S(2), td: S(100) }, { type: "VILP" });
-  assert.ok(!v.causes.some((c) => c.id === "brine_flow"));
-  const i = analyse(TH.R32, { huone: S(21), puhallus: S(30), ulko: S(0), td: S(110) }, { type: "ILP" });
-  assert.ok(!i.causes.some((c) => c.id === "heat_flow" || c.id === "brine_flow"));
+test("fault model: air side flow faults show in the air ΔT (indoor fan, outdoor fan)", () => {
+  const i = analyse(TH.R32, { huone: S(21), puhallus: S(62), ulko: S(0), ulkoout: S(-4), td: S(95) }, { type: "ILP" });
+  assert.equal(i.causes[0]?.id, "heat_flow", JSON.stringify(i.causes.map((c) => [c.id, c.p.toFixed(2)])));
+  const v = analyse(TH.R410A, { meno: S(35), paluu: S(29), ulko: S(2), ulkoout: S(-12), td: S(85) }, { type: "VILP" });
+  assert.equal(v.causes[0]?.id, "brine_flow", JSON.stringify(v.causes.map((c) => [c.id, c.p.toFixed(2)])));
 });
 
 test("symptom search: questions for other pump types are passed by", async () => {

@@ -62,6 +62,10 @@ export const RULES = [
   { id: "dtb_high", f: "dtb", dir: "above", lim: 5, src: "S4" },
   { id: "dtb_low", f: "dtb", dir: "below", lim: 1.5, src: "S4" },
   { id: "dta_low", f: "dta", dir: "below", lim: 1.5, src: "vianhaku 3, omat mittaukset 10" },
+  // air units: a weak fan or a blocked filter makes the air side ΔT large (indoor: supply air far above the room,
+  // outdoor: the air leaving the coil far colder than outdoors); omat mittaukset 9 and 10
+  { id: "dti_high", f: "dti", dir: "above", lim: 32, src: "omat mittaukset 9" },
+  { id: "dta_high", f: "dta", dir: "above", lim: 8, src: "omat mittaukset 10" },
   { id: "dti_low", f: "dti", dir: "below", lim: 12, src: "omat mittaukset 9" },
   { id: "suc_above_brine", f: "sucMinusBrine", dir: "above", lim: 1, src: "S5" },
   { id: "td_residual_high", f: "tdRes", dir: "above", lim: 15, src: "Li & Braun, vianhaku 3.2" },
@@ -74,15 +78,19 @@ export const RULES = [
 
 /** Expected state of a feature under a fault, as probabilities of [low, normal, high]. */
 const CODE = {
-  "++": [0.02, 0.13, 0.85], "+": [0.05, 0.35, 0.6], "+0": [0.05, 0.55, 0.4],
+  // a fault shows in degrees: a mild one leaves some of its features still normal, hence the normal share
+  // the defining sign of a fault (a flow fault without its ΔT is hardly possible)
+  "+++": [0.01, 0.06, 0.93], "---": [0.93, 0.06, 0.01],
+  "++": [0.02, 0.2, 0.78], "+": [0.04, 0.46, 0.5], "+0": [0.04, 0.61, 0.35],
   0: [0.03, 0.94, 0.03],
-  "-0": [0.4, 0.55, 0.05], "-": [0.6, 0.35, 0.05], "--": [0.85, 0.13, 0.02],
-  "±": [0.2, 0.1, 0.7], "?": [1 / 3, 1 / 3, 1 / 3],
+  "-0": [0.35, 0.61, 0.04], "-": [0.5, 0.46, 0.04], "--": [0.78, 0.2, 0.02],
+  "±": [0.2, 0.15, 0.65], "?": [0.3, 0.4, 0.3],
 };
 /** How much a fingerprint entry counts by the kind of its source (exponent of its likelihood). */
 export const SOURCE_WEIGHT = { phys: 1, mfr: 1, multi: 1, study: 0.9, general: 0.8, forum: 0.6 };
-/** Features that repeat another one (td and the residual both follow the discharge superheat) count less. */
-const FEATURE_WEIGHT = { td: 0.5, tdRes: 0.6 };
+/** Features that repeat another one count less: td and the residual follow the discharge superheat, and the
+ *  suction gas against the brine follows the superheat. */
+const FEATURE_WEIGHT = { td: 0.5, tdRes: 0.6, sucMinusBrine: 0.5 };
 
 /**
  * Fingerprints. prior: how common the fault is among units brought to diagnosis (forum case counts, Danfoss
@@ -92,43 +100,53 @@ const FEATURE_WEIGHT = { td: 0.5, tdRes: 0.6 };
 export const FAULTS = {
   healthy: { prior: 0.22, src: "phys", fp: {} },
   undercharge: { prior: 0.12, src: "multi", ref: "vianhaku 2, 3.3; lampopumput.info 1; S6", fp: {
-    dsh: "++", td: "+", sh: "+", sc: "--", dtw: "-0", dtb: "-0", dta: "-0", dti: "-", sucMinusBrine: "+0",
-    tdRes: "+0", eta: "-", apprEvap: "+", apprAir: "+" } },
+    // subcooling is the first sign; the valve holds the superheat and the hot gas only rises as it gets worse
+    // (research notes 2: with an EEV subcooling is the best sign)
+    dsh: "+", td: "+", sh: "+", sc: "--", dtw: "-0", dtb: "-0", dta: "-0", dti: "-", sucMinusBrine: "+0",
+    tdRes: "+0", eta: "-0", apprEvap: "+0", apprAir: "+0" } },
   overcharge: { prior: 0.03, src: "multi", ref: "vianhaku 2; lampopumput.info 2", fp: {
     dsh: "-0", sh: "-0", sc: "++", apprCond: "+", eta: "-0" } },
   heat_flow: { prior: 0.1, src: "multi", ref: "S2, S12; vianhaku 2; Danfoss DHP", fp: {
-    dtw: "++", dsh: "+", td: "+0", apprCond: "+0", sc: "+0" } },
+    dtw: "+++", dti: "+++", dsh: "+", td: "+0", apprCond: "+0", sc: "+0" } },
   condenser_fouling: { prior: 0.04, src: "general", ref: "vianhaku 2, 3.1", fp: {
-    apprCond: "++", dsh: "+0", td: "+0", sc: "-0", eta: "-0" } },
+    apprCond: "+++", dsh: "+0", td: "+0", sc: "-0", eta: "-0" } },
   brine_flow: { prior: 0.08, src: "multi", ref: "S4; vianhaku 2; lampopumput.info 6", fp: {
-    dtb: "++", dsh: "+", td: "+0", sh: "+0", apprEvap: "+0" } },
+    dtb: "+++", dta: "+++", dsh: "+", td: "+0", sh: "+0", apprEvap: "+0", apprAir: "+" } },
   evaporator_fouling: { prior: 0.05, src: "general", ref: "vianhaku 2, 3.1", fp: {
-    apprEvap: "++", apprAir: "++", dta: "-0", dsh: "+0", eta: "-0" } },
+    apprEvap: "+++", apprAir: "+++", dsh: "+0", eta: "-0" } },
   liquid_restriction: { prior: 0.03, src: "multi", ref: "vianhaku 2; Sporlan 10-143", fp: {
     sh: "++", sc: "++", dsh: "+", dtw: "-0", dtb: "-0", apprEvap: "+" } },
   // a starving valve either overheats the gas or, nearly shut, passes so little that the hot gas goes cold
   // (forum C09, C27): the discharge superheat may sit at either end
   txv_starved: { prior: 0.1, src: "multi", ref: "Sporlan 10-143; S4, S5, S9; Danfoss TEV", fp: {
-    sh: "++", sc: "+0", dsh: ["±", "forum"], td: "+", dtb: "-", dta: "-", sucMinusBrine: "++", apprEvap: "+",
+    sh: "++", sc: "+", dsh: ["±", "forum"], td: "+", dtb: "-", dta: "-", sucMinusBrine: "++", apprEvap: "+",
     apprAir: "+", eta: "-0" } },
   txv_flood: { prior: 0.04, src: "multi", ref: "Sporlan 10-143; vianhaku 2; lampopumput.info 4", fp: {
-    sh: "--", dsh: "--", sc: "-0", tdRes: "-0" } },
+    sh: "---", dsh: "--", sc: "-0", tdRes: "-0" } },
+  // air or nitrogen left in the circuit: the condensing pressure is above what the water and the liquid explain,
+  // so the subcooling computed from it is large while the condenser approach grows (Sporlan P-T, research notes 2)
+  noncondensable: { prior: 0.02, src: "multi", ref: "vianhaku 2; Sporlan P-T", fp: {
+    apprCond: "++", sc: "+", dsh: "-0", eta: "-0" } },
+  // also a leaking four-way valve on air units: hot gas passes to the suction side (research notes 2, forum M07)
   compressor: { prior: 0.08, src: "study", ref: "Li & Braun; S1, S14; vianhaku 2", fp: {
     tdRes: "++", eta: "--", dsh: "+", td: "++", dtw: "-", dtb: "-", dti: "-" } },
 };
 
 /** Pump type changes how common the faults are: air units have no brine circuit and the ILP no water circuit;
+ *  heat source and heating side flows are then air flows (outdoor and indoor fan or filter);
  *  their leaks (flare joints) are the most common refrigerant fault and their valves are mostly electronic,
  *  while the outdoor coil frosts and fouls (lampopumput.info 1 and 6, forum S16, research notes 3.3). */
 const TYPE_PRIOR = {
   MLP: { evaporator_fouling: 0.5 },
-  VILP: { brine_flow: 0, undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5 },
-  ILP: { brine_flow: 0, heat_flow: 0, undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5, condenser_fouling: 1.5 },
+  VILP: { undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5 },
+  ILP: { undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5, condenser_fouling: 1.5 },
 };
 /** Prior of one reading being wrong (forum: sensor faults are about a tenth of the cases). */
-const SENSOR_PRIOR = 0.02;
+const SENSOR_PRIOR = 0.015;
 /** Bayes factor for a sensor hypothesis from the plausibility checks on its reading. */
 const CHECK_FACTOR = { fault: 60, warn: 2.5 };
+/** Smallest likelihood ratio against a healthy unit before any fault is named. */
+const MIN_LR = 3;
 /** Plausibility warnings that ask for a check reading: they make a sensor fault a candidate. */
 export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme", "energy_balance", "standstill_offset"];
 
@@ -176,7 +194,7 @@ const match = (q, p) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2];
 /** A unit with an electronic expansion valve holds the superheat at its setpoint, so an undercharge shows in the
  *  subcooling and the discharge, not in the superheat (research notes 2). */
 function withTraits(id, fault, traits) {
-  if (traits.eev && id === "undercharge") return { ...fault, fp: { ...fault.fp, sh: "+0", sucMinusBrine: 0 } };
+  if (traits.eev && id === "undercharge") return { ...fault, fp: { ...fault.fp, sh: 0, sucMinusBrine: 0 } };
   return fault;
 }
 
@@ -249,9 +267,10 @@ export function analyse(th, mIn, ctx) {
     const prior = fault.prior * (tp[id] ?? 1);
     if (!prior) continue;
     let ll = Math.log(prior);
+    const lp = ll;
     const terms = {};
     for (const o of list) { const { q, w } = expect(fault, o); terms[o.f] = w * Math.log(match(q, o.p)); ll += terms[o.f]; }
-    H.push({ id, ll, terms });
+    H.push({ id, ll, lp, terms });
   }
   // one hypothesis per reading: the reading is wrong, the features resting on it say nothing, the rest is healthy
   const deps = featureDeps(cycF);
@@ -262,7 +281,8 @@ export function analyse(th, mIn, ctx) {
   }
   const readings = new Set(Object.keys(m).filter((k) => m[k] && fin(m[k].v) && !k.startsWith("s_")));
   for (const k of readings) {
-    let ll = Math.log(SENSOR_PRIOR) + (flagged[k] ? Math.log(CHECK_FACTOR[flagged[k]]) : 0);
+    const lp = Math.log(SENSOR_PRIOR);
+    let ll = lp + (flagged[k] ? Math.log(CHECK_FACTOR[flagged[k]]) : 0);
     const terms = {};
     for (const o of list) {
       const hit = (deps[o.f] || []).includes(k);
@@ -270,7 +290,7 @@ export function analyse(th, mIn, ctx) {
       ll += terms[o.f];
     }
     const pred = predictReading(k, m2, cycF, ctx);
-    H.push({ id: "sensor", field: k, ll, terms, pred, err: fin(pred) ? m[k].v - pred : NaN });
+    H.push({ id: "sensor", field: k, ll, lp, terms, pred, err: fin(pred) ? m[k].v - pred : NaN });
   }
 
   // posterior
@@ -318,7 +338,12 @@ export function analyse(th, mIn, ctx) {
     }));
   // when nothing points away from a healthy unit there is no diagnosis; without a cycle it cannot be called
   // healthy either, only "not enough data"
-  if (pHealthy >= (res.causes[0]?.p ?? 0)) {
+  // a fault is named only when the observations favour it over a healthy unit (likelihood ratio, priors left out):
+  // with few or normal readings the priors alone must not produce a diagnosis
+  const hH = H.find((h) => h.id === "healthy");
+  const lrOf = (h) => Math.exp((h.ll - h.lp) - (hH.ll - hH.lp));
+  const evidence = H.some((h) => h.id !== "healthy" && lrOf(h) >= MIN_LR);
+  if (!evidence || pHealthy >= 0.5) {
     res.alternatives = res.causes; res.causes = [];
     res.healthy = !!cyc0;
     if (res.healthy) res.healthyFit = describe(H.find((h) => h.id === "healthy"));

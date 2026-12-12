@@ -17,7 +17,7 @@ export const EXAMPLES = [
   { id: "healthy", type: "VILP", ref: "R410A", expect: "healthy",
     m: { meno: S(38), paluu: S(33), ulko: S(2), ulkoout: O(-2), td: S(74), imu: S(-1), hoyr: S(-6), teho: O(1.8), taaj: S(52) } },
   { id: "undercharge", type: "VILP", ref: "R410A", expect: "undercharge",
-    m: { meno: S(34), paluu: S(31), ulko: S(2), ulkoout: O(0.8), td: S(98), imu: S(6), hoyr: S(-12), teho: O(2.1), taaj: S(78) } },
+    m: { meno: S(34), paluu: S(31), ulko: S(2), ulkoout: O(0.8), td: S(98), neste: O(35), imu: S(6), hoyr: S(-12), teho: O(2.1), taaj: S(78) } },
   { id: "healthy", type: "ILP", ref: "R32", expect: "healthy",
     m: { huone: S(21), puhallus: O(42), ulko: S(0), ulkoout: O(-4), td: S(76), lauh: S(44), hoyr: S(-7), teho: O(0.9), taaj: S(50) } },
   { id: "undercharge", type: "ILP", ref: "R32", expect: "undercharge",
