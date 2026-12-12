@@ -35,6 +35,6 @@ export const FIELDS = [
 ];
 /** Standstill pairs: [standstill a, standstill b, running reading corrected by the offset]. */
 export const STANDSTILL = [["s_meno", "s_paluu", "paluu"], ["s_lin", "s_lout", "lout"]];
-export const GROUPS = ["W", "S", "R", "E", "P", "Z"];
+export const GROUPS = ["W", "S", "R", "P", "E", "Z"];
 export const DEFAULT_REF = { MLP: "R407C", VILP: "R410A", ILP: "R32" };
 export const fieldsFor = (type) => FIELDS.filter((f) => !f.types || f.types.includes(type));
