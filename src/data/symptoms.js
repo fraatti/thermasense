@@ -2,7 +2,8 @@
  * (keys of CAUSES in core/diagnose.js) and leads to the next question or to the result ("end").
  * Texts: i18n "sym.<symptom>.*" and "q.<node>.q / .hint / .a<i> / .s<i>". how: field whose measuring
  * instructions are offered when the user has no reading. Without an answer the walk follows skip, or else the
- * neutral (second) answer's next node. types: the pump types a question applies to; others pass by its skip.
+ * neutral (second) answer's next node. types: the pump types a question applies to; others pass by its pass node
+ * (pass, else skip).
  * Water and brine side first: most HP and LP alarms come from there (Weigert 2022, Danfoss DHP, forum S12). */
 
 export const SYMPTOMS = [
@@ -11,7 +12,12 @@ export const SYMPTOMS = [
   { id: "cop", start: "cop1", prior: { settings: 1, undercharge: 0.8, compressor: 0.6, condenser_fouling: 0.3 } },
   { id: "heat", start: "ht1", prior: { controls: 0.5, heat_flow: 0.7, undercharge: 0.7, settings: 0.7 } },
   { id: "hot", start: "hot1", prior: { undercharge: 1, sensor: 0.8, heat_flow: 0.6, liquid_restriction: 0.3 } },
+  // exhaust air units: the evaporator freezes or the exhaust air leaving it gets very cold (lampopumput.info L04, L08,
+  // L29, L30; NIBE F750 manual: filter alarm every three months)
+  { id: "ice", start: "pf1", types: ["PILP"], prior: { brine_flow: 1.5, evaporator_fouling: 1, settings: 0.4, sensor: 0.3 } },
 ];
+/** Symptoms offered for this pump type. */
+export const symptomsFor = (type) => SYMPTOMS.filter((s) => !s.types || s.types.includes(type));
 
 export const NODES = {
   // LP alarm: does it reset, and when does it come back (forum S7, S8, S9)
@@ -142,7 +148,7 @@ export const NODES = {
   ] },
   // air units: the outdoor fan and coil, seen on site (no unit measures the air leaving the coil). fan1 in the
   // LP alarm walk, fan2 after the frosting question
-  fan1: { types: ["VILP", "ILP"], skip: "lp3", a: [
+  fan1: { types: ["VILP", "ILP"], skip: "pf1", a: [
     { w: { brine_flow: 3, evaporator_fouling: -0.5 }, next: "lp3" }, // fan stopped, slow or stopping and starting
     { w: { evaporator_fouling: 2.5 }, next: "lp3" }, // coil dirty, blocked or iced
     { w: { brine_flow: -1.5, evaporator_fouling: -1.5 }, next: "lp3" }, // runs normally, coil clean and clear
@@ -154,10 +160,30 @@ export const NODES = {
   ] },
   // air units: how the outdoor coil frosts, and the supply air test at full power in frost
   // (lampopumput.info 1, "Hemmo test"); water-to-water units skip it
-  air1: { types: ["VILP", "ILP"], skip: "cop2", a: [
+  air1: { types: ["VILP", "ILP"], skip: "pa1", a: [
     { w: { undercharge: 2.5 }, next: "fan2" }, // frosts only partly
     { w: { evaporator_fouling: 1.5 }, next: "fan2" }, // frozen solid or defrost does not clear it
     { w: { undercharge: -1.5 }, next: "fan2" }, // evenly; ILP blows above +50 °C at full power in frost
+  ] },
+  // exhaust air units: the filter, the air flow and the evaporator coil, the most common faults of exhaust air heat
+  // pumps (lampopumput.info L04, L29, L30; NIBE F750: filter every three months, air flow at least 75 m³/h).
+  // pf1 in the LP alarm and freezing walks, pa1 (same question) in the heating walk; both go on to pf2 and pf3
+  pf1: { types: ["PILP"], skip: "pf2", pass: "lp3", a: [
+    { w: { brine_flow: 2.5 }, next: "pf2" }, // over 6 months ago, never, or the filter alarm is on
+    { w: { brine_flow: -1 }, next: "pf2" }, // within the last 3 months
+  ] },
+  pa1: { types: ["PILP"], skip: "pf2", pass: "cop2", a: [
+    { w: { brine_flow: 2.5 }, next: "pf2" },
+    { w: { brine_flow: -1 }, next: "pf2" },
+  ] },
+  pf2: { types: ["PILP"], skip: "pf3", pass: "lp3", a: [
+    { w: { brine_flow: 3, evaporator_fouling: -0.5 }, next: "pf3" }, // small: fan slow or noisy, valves closed, flow set down
+    { w: { brine_flow: -1.5 }, next: "pf3" }, // as set, valves open
+  ] },
+  pf3: { types: ["PILP"], skip: "lp3", a: [
+    { w: { evaporator_fouling: 2.5 }, next: "lp3" }, // dust or lint on the fins
+    { w: { brine_flow: 1, evaporator_fouling: 1.5 }, next: "lp3" }, // iced over
+    { w: { evaporator_fouling: -1.5 }, next: "lp3" }, // clean and clear
   ] },
   // compressor hot / hot gas alarm (forum S6, A01–A04)
   // a steady reading above 125 °C is a real fault more often than a sensor (forum C10: 132 °C, worn compressor);
@@ -180,8 +206,8 @@ export const NODES = {
   ] },
 };
 
-/** Next node to ask for this pump type: questions that do not apply pass on by their skip. */
+/** Next node to ask for this pump type: questions that do not apply pass on by their pass node, or else their skip. */
 export function nextNode(node, type) {
-  for (let i = 0; node !== "end" && NODES[node]?.types && !NODES[node].types.includes(type) && i < 20; i++) node = NODES[node].skip;
+  for (let i = 0; node !== "end" && NODES[node]?.types && !NODES[node].types.includes(type) && i < 20; i++) node = NODES[node].pass ?? NODES[node].skip;
   return node;
 }

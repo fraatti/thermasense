@@ -1,6 +1,7 @@
 /* Simulated fault test of a diagnosis engine.
  *
  *   node tests/sim/run.mjs [--engine src/core/diagnose.js] [--seed 1] [--per 3] [--noise 1] [--json out.json]
+ *                          [--types MLP,VILP,ILP,PILP]
  *
  * The engine module must export analyse(th, m, ctx) returning { causes: [{ id }], healthy? } with the
  * measurement format of src/core/cycle.js (m = { field: { v, src } }, ctx = { type, mode }). A different
@@ -10,16 +11,17 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { buildScenarios, readings, applySensorFault, accepted, SETS, SENSOR_FAULTS, TH, rng } from "./scenarios.js";
+import { buildScenarios, readings, applySensorFault, accepted, SETS, SENSOR_FAULTS, TH, rng, TYPE_IDS } from "./scenarios.js";
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const enginePath = resolve(arg("engine", "src/core/diagnose.js"));
 const { analyse } = await import(pathToFileURL(enginePath).href);
 const seed = +arg("seed", 1), per = +arg("per", 3), noise = +arg("noise", 1);
+const types = arg("types", TYPE_IDS.join(",")).split(",");
 
 export function runAll() {
   const t0 = Date.now();
-  const scen = buildScenarios({ seed, perCell: per });
+  const scen = buildScenarios({ seed, perCell: per, types });
   const r = rng(seed + 1000);
   const rows = [];
   let failed = 0;
@@ -78,8 +80,14 @@ function summarise({ rows }) {
     for (const set of sets) { const p = physical.filter((x) => x.sev === sev && x.set === set); o[set] = pct(p.filter((x) => x.hit3).length, p.length); }
     return o;
   });
+  out.byType = [];
+  for (const type of [...new Set(rows.map((x) => x.type))]) for (const set of sets) {
+    const p = physical.filter((x) => x.type === type && x.set === set), h = rows.filter((x) => x.type === type && x.set === set && x.fault === "healthy");
+    out.byType.push({ type, set, top1: pct(p.filter((x) => x.hit1).length, p.length), top3: pct(p.filter((x) => x.hit3).length, p.length),
+      "false alarm": pct(h.filter((x) => x.top !== "healthy" && x.top !== "no_result").length, h.length) });
+  }
   out.byTypeRef = [];
-  for (const type of ["MLP", "VILP", "ILP"]) for (const ref of ["R407C", "R410A", "R32", "R290"]) {
+  for (const type of [...new Set(rows.map((x) => x.type))]) for (const ref of ["R407C", "R410A", "R32", "R290"]) {
     const o = { type, ref };
     for (const set of sets) { const p = physical.filter((x) => x.type === type && x.ref === ref && x.set === set); o[set] = pct(p.filter((x) => x.hit3).length, p.length); }
     const h = rows.filter((x) => x.type === type && x.ref === ref && x.fault === "healthy");
@@ -110,6 +118,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   console.table(s.byFault);
   console.log("\nTop-3 per severity");
   console.table(s.bySeverity);
+  console.log("\nPer type and measurement set");
+  console.table(s.byType);
   console.log("\nTop-3 per type and refrigerant");
   console.table(s.byTypeRef);
   for (const set of (arg("confusion", "full,nopress")).split(",")) {

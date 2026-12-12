@@ -32,7 +32,7 @@ Kiinteän tilan kiertoprosessimalli, joka käyttää samoja kylmäainetaulukoita
 | Ei-lauhtuvat kaasut | osapaine 1,2/2,5/4 bar, lauhduttimen UA pienenee |
 | Anturivika: offset / jumi / vaihtuneet | ±4/8/15 K / lukema 40/70/100 % kohti seisonta-arvoa / pari ristiin |
 
-Ajon sisältö: R407C, R410A, R32 ja R290; MLP, VILP ja ILP; kolme lämmönlähteen ja kolme lämmönjaon lämpötilaa. Mittausjoukot: `full` (myös paineet), `nopress` (pintamittaukset, ei paineita), `display` (koneen tavalliset anturit) ja `minimal`. Kohina: anturit ±0,3 K, pintamittaukset ±0,6 K, paineet 1 %, teho ja virtaus 3 %.
+Ajon sisältö: R407C, R410A, R32 ja R290; MLP, VILP, ILP ja PILP; kolme lämmönlähteen ja kolme lämmönjaon lämpötilaa. PILP (poistoilmalämpöpumppu): lähde on huoneilma 18–23 °C, joka jäähtyy höyrystimessä noin 22 K (Shirani ym. 2021), teho noin 2,5 kW. Kosteuden lauhtumista kennoon ei mallinneta. `--types PILP` ajaa vain yhden tyypin. Mittausjoukot: `full` (myös paineet), `nopress` (pintamittaukset, ei paineita), `display` (koneen tavalliset anturit) ja `minimal`. Kohina: anturit ±0,3 K, pintamittaukset ±0,6 K, paineet 1 %, teho ja virtaus 3 %.
 
 Rajoitukset: mallissa ei ole nesteruiskutusta eikä invertterin kierrosten säätöä, joten R32:n kuumakaasu nousee kovalla pakkasella yli 150 °C:n. Sulatusta tai käynnistystransientteja ei ole. Vakavuusasteet ovat mallin omia, eivät mitattuja.
 
@@ -73,3 +73,14 @@ Top-3 vakavuuden mukaan (full): lievä 46 %, keskivaikea 71 %, vakava 86 %.
 8. **Anturien offset ja jumi.** 15 K:n virhe löytyy menosta, paluusta ja liuoksesta lähes aina, mutta **kuumakaasusta 0/21** ja ulkoilman poistoanturista 0/16. Kuumakaasun virhe tulkitaan vajaukseksi tai tulvimiseksi. Vaihtuneet anturit löytyvät 81–100 %:sti. Imu- ja nesteputken vaihto näyttää nestelinjan tukokselta, mutta anturi on silti top-3:ssa.
 9. **Vähäiset mittaukset.** `display`-joukolla (meno, paluu, liuos tai ulko, kuumakaasu) ylitäyttö, lauhdutin ja höyrystin eivät erotu lainkaan. `minimal`-joukolla 28 % jää ilman tulosta, mikä on oikein. Tämä tukee oirehaun ja omien pintamittausten ohjeiden painoarvoa.
 10. **R407C-koneissa lähellä terveen rajaa:** imukaasu on lähes liuoksen tulolämpötilassa (Thermian referenssissäkin), joten S5:n 1 K:n raja (`suc_above_brine`) on kohinan rajoilla.
+
+## PILP, ThermaSense 0.5.0 (seed 1, `--types PILP`, 432 simulaatiota)
+
+| Mittausjoukko | Top-1 | Top-3 | Väärä hälytys terveellä |
+|---|---|---|---|
+| full | 56 % | 68 % | 0 % |
+| nopress | 55 % | 68 % | 3 % |
+| display (meno, paluu, poisto, jäte, kuumakaasu, taajuus) | 25 % | 37 % | 3 % |
+| minimal | 9 % | 11 % | 0 % |
+
+Ilmavirtavika (suodatin tai puhallin, luokka `brine_flow`) löytyy top-1:nä full 58 %, nopress 81 % ja display 81 %. Poistoilman jäähtymistä ei skaalata taajuudella, koska höyrystin jäähdyttää pienen ilmavirran lähelle höyrystymislämpötilaa kaikilla nopeuksilla.

@@ -2,13 +2,16 @@
  * E power and flow; hp and lp are shown in the combined evaporation and condensation rows). types: unit types where the field applies (all when missing). pt: cycle point.
  * unit: shown as placeholder. Names and locations: i18n "field.<id>". */
 export const FIELDS = [
-  { id: "meno", g: "W", types: ["MLP", "VILP"] },
-  { id: "paluu", g: "W", types: ["MLP", "VILP"] },
+  { id: "meno", g: "W", types: ["MLP", "VILP", "PILP"] },
+  { id: "paluu", g: "W", types: ["MLP", "VILP", "PILP"] },
   { id: "huone", g: "W", types: ["ILP"] },
   { id: "puhallus", g: "W", types: ["ILP"] },
   { id: "lin", g: "S", types: ["MLP"] },
   { id: "lout", g: "S", types: ["MLP"] },
   { id: "ulko", g: "S", types: ["VILP", "ILP"] },
+  // exhaust air heat pump: room air entering the evaporator (Nibe BT20) and the air leaving it (Nibe BT21)
+  { id: "poisto", g: "S", types: ["PILP"] },
+  { id: "jate", g: "S", types: ["PILP"] },
   { id: "td", g: "R", pt: 2 },
   { id: "neste", g: "R", pt: 3 },
   { id: "imu", g: "R", pt: 1 },
@@ -21,12 +24,13 @@ export const FIELDS = [
   { id: "virta2", g: "E", unit: "A", ph: 3 },
   { id: "virta3", g: "E", unit: "A", ph: 3 },
   { id: "jannite", g: "E", unit: "V" },
-  { id: "virtaus", g: "E", unit: "l/min", types: ["MLP", "VILP"] },
+  { id: "virtaus", g: "E", unit: "l/min", types: ["MLP", "VILP", "PILP"] },
   { id: "lvirtaus", g: "E", unit: "l/min", types: ["MLP"] },
-  { id: "taaj", g: "E", unit: "Hz", types: ["VILP", "ILP"] },
+  { id: "taaj", g: "E", unit: "Hz", types: ["VILP", "ILP", "PILP"] },
   { id: "hp", g: "R", unit: "bar" },
   { id: "lp", g: "R", unit: "bar" },
 ];
 export const GROUPS = ["W", "S", "R", "E"];
-export const DEFAULT_REF = { MLP: "R407C", VILP: "R410A", ILP: "R32" };
+export const TYPES = ["MLP", "VILP", "ILP", "PILP"];
+export const DEFAULT_REF = { MLP: "R407C", VILP: "R410A", ILP: "R32", PILP: "R407C" };
 export const fieldsFor = (type) => FIELDS.filter((f) => !f.types || f.types.includes(type));

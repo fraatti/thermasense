@@ -35,7 +35,7 @@ if (process.argv.includes("--json")) {
   console.table(rows.map(({ id, comFired, comFaults, filled, symPath }) => ({ id, comFired, comFaults, filled, symPath })));
   const sets = {
     "dev (in+partial)": (r) => r.set === "dev" && r.scope !== "out", "holdout+semi": (r) => r.set === "holdout" || r.set === "semi",
-    "ext (uusi held-out)": (r) => r.set === "ext", "kaikki (myös out)": () => true,
+    "ext (uusi held-out)": (r) => r.set === "ext", "pilp (nähty, ei held-out)": (r) => r.set === "pilp", "kaikki (myös out)": () => true,
   };
   const tab = [];
   for (const [name, f] of Object.entries(sets)) for (const key of ["reported", "completed", "sym"]) tab.push({ joukko: name, polku: key, ...summary(f, key) });

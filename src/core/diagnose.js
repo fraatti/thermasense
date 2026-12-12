@@ -64,6 +64,11 @@ export const RULES = [
   // omat mittaukset 9
   { id: "dti_high", f: "dti", dir: "above", lim: 32, src: "omat mittaukset 9" },
   { id: "dti_low", f: "dti", dir: "below", lim: 12, src: "omat mittaukset 9" },
+  // exhaust air heat pump: the room air cools about 22 K in the evaporator (Shirani et al. 2021 field data: 18.5 →
+  // −3.4 °C while running). A small air flow (blocked filter, fan, air flow set too low) cools it more, a weak
+  // refrigerant side less
+  { id: "dta_high", f: "dta", dir: "above", lim: 28, src: "Shirani 2021" },
+  { id: "dta_low", f: "dta", dir: "below", lim: 12, src: "Shirani 2021" },
   { id: "suc_above_brine", f: "sucMinusBrine", dir: "above", lim: 1, src: "S5" },
   { id: "td_residual_high", f: "tdRes", dir: "above", lim: 15, src: "Li & Braun, vianhaku 3.2" },
   { id: "eta_low", f: "eta", dir: "below", lim: 0.3, src: "vianhaku 3.2" },
@@ -71,7 +76,9 @@ export const RULES = [
   { id: "iunb_high", f: "iUnb", dir: "above", lim: 10, src: "NEMA MG 1; vianhaku cop5" },
   { id: "appr_cond_high", f: "apprCond", dir: "above", lim: 6, src: "vianhaku 3.1" },
   { id: "appr_evap_high", f: "apprEvap", dir: "above", lim: 8, src: "vianhaku 3.1" },
-  { id: "appr_air_high", f: "apprAir", dir: "above", lim: 12, src: "vianhaku 3.1" },
+  { id: "appr_air_high", f: "apprAir", dir: "above", lim: 12, src: "approach-air.md: M07, M08, Vitocal 252-A" },
+  { id: "appr_exh_high", f: "apprExh", dir: "above", lim: 10, src: "vianhaku 3.1 (lamellihöyrystin)" },
+  { id: "appr_exhin_high", f: "apprExhIn", dir: "above", lim: 34, src: "Shirani 2021 + vianhaku 3.1" },
 ];
 
 
@@ -102,7 +109,7 @@ export const FAULTS = {
     // subcooling is the first sign; the valve holds the superheat and the hot gas only rises as it gets worse
     // (research notes 2: with an EEV subcooling is the best sign)
     dsh: "+", td: "+", sh: "+", sc: "--", dtw: "-0", dtb: "-0", dti: "-", sucMinusBrine: "+0",
-    tdRes: "+0", eta: "-0", apprEvap: "+0", apprAir: "+0" } },
+    tdRes: "+0", eta: "-0", apprEvap: "+0", apprAir: "+0", dta: "-", apprExh: "+0", apprExhIn: "+0" } },
   overcharge: { prior: 0.03, src: "multi", ref: "vianhaku 2; lampopumput.info 2", fp: {
     dsh: "-0", sh: "-0", sc: "++", apprCond: "+", eta: "-0" } },
   heat_flow: { prior: 0.1, src: "multi", ref: "S2, S12; vianhaku 2; Danfoss DHP", fp: {
@@ -110,16 +117,18 @@ export const FAULTS = {
   condenser_fouling: { prior: 0.04, src: "general", ref: "vianhaku 2, 3.1", fp: {
     apprCond: "+++", dsh: "+0", td: "+0", sc: "-0", eta: "-0" } },
   brine_flow: { prior: 0.08, src: "multi", ref: "S4; vianhaku 2; lampopumput.info 6", fp: {
-    dtb: "+++", dsh: "+", td: "+0", sh: "+0", apprEvap: "+0", apprAir: "+" } },
+    dtb: "+++", dsh: "+", td: "+0", sh: "+0", apprEvap: "+0", apprAir: "+",
+    // exhaust air: the small air flow is cooled far below the room air, close to the evaporating temperature
+    dta: "+++", apprExh: "-0", apprExhIn: "++" } },
   evaporator_fouling: { prior: 0.05, src: "general", ref: "vianhaku 2, 3.1", fp: {
-    apprEvap: "+++", apprAir: "+++", dsh: "+0", eta: "-0" } },
+    apprEvap: "+++", apprAir: "+++", dsh: "+0", eta: "-0", dta: "-0", apprExh: "+++", apprExhIn: "++" } },
   liquid_restriction: { prior: 0.03, src: "multi", ref: "vianhaku 2; Sporlan 10-143", fp: {
-    sh: "++", sc: "++", dsh: "+", dtw: "-0", dtb: "-0", apprEvap: "+" } },
+    sh: "++", sc: "++", dsh: "+", dtw: "-0", dtb: "-0", apprEvap: "+", dta: "-0", apprExh: "+" } },
   // a starving valve either overheats the gas or, nearly shut, passes so little that the hot gas goes cold
   // (forum C09, C27): the discharge superheat may sit at either end
   txv_starved: { prior: 0.1, src: "multi", ref: "Sporlan 10-143; S4, S5, S9; Danfoss TEV", fp: {
     sh: "++", sc: "+", dsh: ["±", "forum"], td: "+", dtb: "-", sucMinusBrine: "++", apprEvap: "+",
-    apprAir: "+", eta: "-0" } },
+    apprAir: "+", eta: "-0", dta: "-", apprExh: "+", apprExhIn: "+" } },
   txv_flood: { prior: 0.04, src: "multi", ref: "Sporlan 10-143; vianhaku 2; lampopumput.info 4", fp: {
     sh: "---", dsh: "--", sc: "-0", tdRes: "-0" } },
   // air or nitrogen left in the circuit: the condensing pressure is above what the water and the liquid explain,
@@ -128,7 +137,7 @@ export const FAULTS = {
     apprCond: "++", sc: "+", dsh: "-0", eta: "-0" } },
   // also a leaking four-way valve on air units: hot gas passes to the suction side (research notes 2, forum M07)
   compressor: { prior: 0.08, src: "study", ref: "Li & Braun; S1, S14; vianhaku 2", fp: {
-    tdRes: "++", eta: "--", dsh: "+", td: "++", dtw: "-", dtb: "-", dti: "-", iUnb: "+0" } },
+    tdRes: "++", eta: "--", dsh: "+", td: "++", dtw: "-", dtb: "-", dti: "-", dta: "-", iUnb: "+0" } },
   // a missing or weak phase (soft starter, contactor, fuse) or a winding fault: the phase currents differ
   soft_starter: { prior: 0.02, src: "multi", ref: "vianhaku cop5; NEMA MG 1", fp: {
     iUnb: "+++", eta: "-0", tdRes: "+0" } },
@@ -142,6 +151,9 @@ const TYPE_PRIOR = {
   MLP: { evaporator_fouling: 0.5 },
   VILP: { undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5 },
   ILP: { undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5, condenser_fouling: 1.5 },
+  // exhaust air units are factory-sealed and run on room air: the filter, the fan and the air flow setting and a
+  // dusty coil dominate (lampopumput.info: 19 exhaust air cases, none a refrigerant leak)
+  PILP: { brine_flow: 1.8, evaporator_fouling: 1.5, undercharge: 0.6 },
 };
 /** Prior of one reading being wrong (forum: sensor faults are about a tenth of the cases). */
 const SENSOR_PRIOR = 0.015;
@@ -205,10 +217,10 @@ function featureDeps(cyc) {
   const H = cyc?.hi ? [cyc.hi.how] : [], L = cyc?.lo ? [cyc.lo.how] : [];
   return {
     dsh: ["td", ...H], td: ["td"], sh: ["imu", ...L], sc: ["neste", ...H], tdRes: ["td", "imu", ...H, ...L],
-    dtw: ["meno", "paluu"], dtb: ["lin", "lout"], dti: ["puhallus", "huone"],
+    dtw: ["meno", "paluu"], dtb: ["lin", "lout"], dti: ["puhallus", "huone"], dta: ["poisto", "jate"],
     sucMinusBrine: ["imu", "lin"], iUnb: ["virta1", "virta2", "virta3"],
-    eta: ["virtaus", "teho", "virta", "virta1", "virta2", "virta3", "jannite", "meno", "paluu", ...(cyc?.copBasis?.fluid ? ["lin", "ulko", "puhallus"] : [...H, ...L])],
-    apprCond: ["meno", ...H], apprEvap: ["lout", ...L], apprAir: ["ulko", ...L],
+    eta: ["virtaus", "teho", "virta", "virta1", "virta2", "virta3", "jannite", "meno", "paluu", ...(cyc?.copBasis?.fluid ? ["lin", "ulko", "puhallus", "poisto", "jate"] : [...H, ...L])],
+    apprCond: ["meno", ...H], apprEvap: ["lout", ...L], apprAir: ["ulko", ...L], apprExh: ["jate", ...L], apprExhIn: ["poisto", ...L],
   };
 }
 
@@ -224,7 +236,9 @@ function predictReading(k, m, cyc, ctx) {
     case "lin": return v("lout") + 3.5;
     case "lout": return v("lin") - 3.5;
     case "lauh": return v("meno") + 3;
-    case "hoyr": return ctx.type === "MLP" ? v("lout") - 4 : v("ulko") - 8;
+    case "poisto": return v("jate") + 22;
+    case "jate": return v("poisto") - 22;
+    case "hoyr": return ctx.type === "MLP" ? v("lout") - 4 : ctx.type === "PILP" ? (fin(v("jate")) ? v("jate") - 6 : v("poisto") - 27) : v("ulko") - 10;
     default: return NaN;
   }
 }

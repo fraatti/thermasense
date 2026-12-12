@@ -25,9 +25,12 @@ export const TYPES = {
   MLP: { q: 8, src: "brine", sink: "water", dtSrc: 3, apprEvap: 4, dtSink: 6, apprCond: 3 },
   VILP: { q: 8, src: "air", sink: "water", dtSrc: 4, apprEvap: 5, dtSink: 6, apprCond: 3 },
   ILP: { q: 3.5, src: "air", sink: "air", dtSrc: 4, apprEvap: 5, dtSink: 18, apprCond: 6 },
+  // exhaust air: room air at about 20 °C cools some 22 K in the evaporator (Shirani et al. 2021); the small air flow
+  // (about 250 m³/h) limits the output to a couple of kilowatts. Moisture condensing on the coil is not modelled.
+  PILP: { q: 2.5, src: "exhaust", sink: "water", dtSrc: 22, apprEvap: 5, dtSink: 6, apprCond: 3 },
 };
 /** Design point: source in and sink in, °C. */
-export const DESIGN = { MLP: { src: 2, sink: 30 }, VILP: { src: 2, sink: 30 }, ILP: { src: 2, sink: 21 } };
+export const DESIGN = { MLP: { src: 2, sink: 30 }, VILP: { src: 2, sink: 30 }, ILP: { src: 2, sink: 21 }, PILP: { src: 21, sink: 30 } };
 
 /** Root of f on [lo, hi] by the Illinois (modified regula falsi) method. Without a sign change the end
  *  with the smaller residual is returned, so that a saturated limit (valve fully open etc.) still resolves. */
@@ -136,7 +139,7 @@ export function simulate(unit, cond, fault = { id: "healthy", sev: 0 }) {
     case "compressor": prm.volMult = [1, 0.85, 0.72, 0.6][s]; prm.etaIs *= [1, 0.88, 0.78, 0.68][s]; break;
     case "condenser_fouling": UAc *= [1, 0.6, 0.42, 0.28][s]; break;
     case "heat_flow": Csink *= [1, 0.55, 0.35, 0.22][s]; break;
-    case "brine_flow": Csrc *= [1, 0.55, 0.35, 0.22][s]; break; // brine pump or air fan
+    case "brine_flow": Csrc *= [1, 0.55, 0.35, 0.22][s]; break; // brine pump, air fan or exhaust air filter
     case "evaporator_fouling": UAe *= [1, 0.6, 0.42, 0.28][s]; break; // frost, dirt
     case "noncondensable": pNc = [0, 1.2, 2.5, 4][s]; UAc *= [1, 0.85, 0.72, 0.6][s]; break;
   }
@@ -221,6 +224,7 @@ export function simulate(unit, cond, fault = { id: "healthy", sev: 0 }) {
   if (T.sink === "water") Object.assign(truth, { paluu: tSink, meno: sinkOut, virtaus: (Csink / CP_W) * 60 });
   else Object.assign(truth, { huone: tSink, puhallus: sinkOut });
   if (T.src === "brine") Object.assign(truth, { lin: tSrc, lout: srcOut });
+  else if (T.src === "exhaust") Object.assign(truth, { poisto: tSrc, jate: srcOut });
   else Object.assign(truth, { ulko: tSrc, ulkoout: srcOut });
   if (type !== "MLP") truth.taaj = cond.hz ?? 60;
   const ok = fin(tc) && fin(st.T2) && fin(st.t0) && Qe > 0 && Qc > 0 && st.p2 > st.p1;

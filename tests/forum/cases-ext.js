@@ -35,9 +35,9 @@ export const EXT_CASES = [
     sym: { id: "heat", a: { ht1: 1, ht3: 1, cop2: 0 } },
     notes: "Mitsubishi PUHZ-SW75; kuumakaasu 65–99 ja taajuus 65–110 Hz: suuremmat arvot oletettu samaan hetkeen; meno ei nouse yli 29 (asetus 45)",
     url: "lampopumput-info-vikatapaukset.json L26" },
-  { id: "L36", set: "ext", conf: "V", ref: "R290", type: "VILP", expect: ["compressor"], scope: "in",
+  { id: "L36", set: "ext", conf: "V", ref: "R290", type: "PILP", expect: ["compressor"], scope: "in",
     cause: "kompressori kulunut (kuumakaasu 126 °C, ylipainepressostaatti laukesi)", facts: { td: 126 },
-    sym: { id: "hot", a: { hot1: 0 } }, notes: "Nibe Fighter 410P (PILP, R290) käsitelty ilma-vesipumppuna; poistoilma ei ole oma tyyppinsä",
+    sym: { id: "hot", a: { hot1: 0 } }, notes: "Nibe Fighter 410P (PILP, R290); ennen PILP-tyyppiä käsiteltiin ilma-vesipumppuna",
     url: "lampopumput-info-vikatapaukset.json L36" },
   { id: "L45", set: "ext", conf: "V", ref: "R290", type: "MLP", expect: ["overcharge"], scope: "in",
     cause: "kylmäaineen ylitäyttö (lisäksi TEV jumissa)", facts: { meno: 37, paluu: 30, imu: 7, lin: 7 },
@@ -137,13 +137,34 @@ export const EXT_OPEN_CASES = [
   { id: "M24", ref: "R407C", type: "MLP", facts: { dtb: 4 }, cause: "avoin: epäilty lämmityspuolen virtaus" },
 ];
 
+/* Exhaust air heat pumps (set "pilp"). These lampopumput.info cases were read while the exhaust air type was written
+ * (12.12.2026), so they are not held out: they show that the type works, not how well it generalises. */
+export const PILP_CASES = [
+  { id: "L04", set: "pilp", conf: "V", ref: "R134a", refAssumed: true, type: "PILP", expect: ["brine_flow"], scope: "in",
+    cause: "poistoilmapuhaltimen laakeri rikki, ilmavirta höyrystimen läpi puuttui", facts: { meno: 28.7, poisto: 18.2, hoyr: -21.7 },
+    sym: { id: "ice", a: { pf2: 0, pf3: 1 } }, notes: "Nilan EC9; T10 poistoilma, T6 höyrystin = höyrystimen putki",
+    url: "lampopumput-info-vikatapaukset.json L04" },
+  { id: "L29", set: "pilp", conf: "T", ref: "R407C", refAssumed: true, type: "PILP", expect: ["brine_flow"], scope: "in",
+    cause: "ilmamäärä väärin säädetty ja suodattimet tukossa", facts: {},
+    sym: { id: "heat", a: { ht1: 1, ht3: 1, pa1: 0, pf2: 0 } }, notes: "Nibe F470; käyttövesi jäähtyy, hälytys 182",
+    url: "lampopumput-info-vikatapaukset.json L29" },
+  { id: "L30", set: "pilp", conf: "V", ref: "R134a", refAssumed: true, type: "PILP", expect: ["brine_flow"], scope: "in",
+    cause: "poistoilmapuhallin rikki", facts: {},
+    sym: { id: "ice", a: { pf2: 0, pf3: 1 } }, notes: "Nilan Compact P; M47 sulatus epäonnistui, M80 höyrystin kylmä, jääpuikkoja kennossa",
+    url: "lampopumput-info-vikatapaukset.json L30" },
+];
+export const PILP_OPEN_CASES = [
+  { id: "L08", ref: "R407C", type: "PILP", facts: { poisto: 21.5, jate: -0.3 }, cause: "avoin: höyrystin jäätyy umpeen, ilmavirta 47 / 280" },
+];
+
 /** Left out, with the reason (for the README). */
 export const EXT_EXCLUDED = {
   "M01–M05, M10, M11": "jäähdytystilan AC- ja kylmälaitteet (R22, R134a-kylmälaite): moottori analysoi vain lämmitystä, R22 ei ole taulukoissa",
   "M08, M09": "R22-ilmalämpöpumput, joissa ei mittausarvoja; M09:n nelitieventtiilille ei ole luokkaa eikä oirepolkua",
   "M13": "punnittu vajaus 16 %, mutta oireet jatkuivat täytön jälkeen: syy on käytännössä auki",
   "L49": "sama tapaus kuin cases.js:n L1 (Vitocal 222, paisari jumissa)",
-  "L01, L04, L05, L08, L27–L35, L37, L43": "poistoilmapumppujen ja lämmönjaon viat ilman kylmäpiirin luokkaa tai mittauksia",
+  "L01, L27, L28, L31–L35, L37, L43": "poistoilmapumppujen lämmönjako-, asetus- ja ohjausviat ilman kylmäpiirin luokkaa tai mittauksia (L04, L08, L29, L30 PILP-joukossa)",
+  "L05": "PILP, puuttuva syöttövaihe: oirepuu ei vie vaihevirtakysymykseen lämmityspolulla, ja höyrystimen lukemat ovat epäselviä",
   "L09, L10, L16, L22, L28, L38, L50": "elektroniikka- ja sähköviat ilman mittauksia",
   "L13, L17, L33, L51, L52, L59": "vajaus/paisari ilman mittauksia tai oireita, joita oirepuu kysyy",
   "L23, L54": "arvot jäähdytystilasta tai nelitieventtiilin kaasuputkesta",

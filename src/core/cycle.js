@@ -6,7 +6,7 @@
  * (Li & Braun virtual sensors; manufacturers' approach values).
  *
  * Inputs: m = { field: { v: number, src: "sensor" | "own" } } with temperatures in °C, pressures in bar
- * absolute, power in kW, flow in l/min. ctx = { type: "MLP" | "VILP" | "ILP", mode: "heat" | "dhw" }.
+ * absolute, power in kW, flow in l/min. ctx = { type: "MLP" | "VILP" | "ILP" | "PILP", mode: "heat" | "dhw" }.
  * Every derived value carries an uncertainty u in K and the flag est when it rests on an estimate.
  */
 
@@ -16,8 +16,13 @@ export const READ_U = { sensor: 0.7, own: 1.0 };
 export const APPROACH = {
   condSupply: 3, condSupplyU: 3, // levylauhdutin: Tc ≈ menovesi + 2…5 K
   evapBrine: 4, evapBrineU: 3, // liuoshöyrystin: Te ≈ liuos ulos − 2…5 K
-  evapAir: 8, evapAirU: 3, // ilmahöyrystin: Te ≈ ulkoilma − 6…12 K
+  evapAir: 10, evapAirU: 5, // ilmahöyrystin: Te ≈ ulkoilma − 5…15 K (tests/forum/approach-air.md)
   condRoom: 20, condRoomU: 5, // ILP sisäyksikkö: Tc ≈ huoneilma + 15…25 K
+  // poistoilmahöyrystin (PILP): lähde on huoneilma noin +20 °C. Kenttämittauksessa (Shirani ym. 2021) poistoilma
+  // 18,5 °C ja jäteilma käynnin aikana −3,4 °C, eli ilma jäähtyy noin 22 K. Höyrystyminen jäteilmasta oletuksena
+  // kuten lamellihöyrystimissä yleensä (3…9 K), poistoilmasta jäähtyminen + sama ero.
+  evapExh: 6, evapExhU: 3, // Te ≈ jäteilma − 3…9 K
+  evapExhIn: 27, evapExhInU: 5, // Te ≈ poistoilma − 22…32 K
   sh: 5, sc: 3, etaIs: 0.65,
 };
 /** Power factor assumed when the electric power comes from current and voltage (inverter compressors with an input
@@ -53,6 +58,11 @@ function lowSide(th, r, ctx, h3) {
   if (r.has("lp")) return { p: r.v("lp"), how: "lp", u: 0.5, est: false };
   if (r.has("hoyr")) return { p: th.pFromEvapIn(r.v("hoyr"), h3), how: "hoyr", u: r.u("hoyr"), est: false };
   if (ctx.type === "MLP" && r.has("lout")) return { p: th.pDew(r.v("lout") - APPROACH.evapBrine), how: "lout", u: APPROACH.evapBrineU, est: true };
+  if (ctx.type === "PILP") {
+    if (r.has("jate")) return { p: th.pDew(r.v("jate") - APPROACH.evapExh), how: "jate", u: APPROACH.evapExhU, est: true };
+    if (r.has("poisto")) return { p: th.pDew(r.v("poisto") - APPROACH.evapExhIn), how: "poisto", u: APPROACH.evapExhInU, est: true };
+    return null;
+  }
   if (ctx.type !== "MLP" && r.has("ulko")) return { p: th.pDew(r.v("ulko") - APPROACH.evapAir), how: "ulko", u: APPROACH.evapAirU, est: true };
   return null;
 }
@@ -102,6 +112,9 @@ export function directFeatures(m) {
   for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dti", "puhallus", "huone"]]) {
     if (r.has(a) && r.has(b)) { f[k] = (r.v(a) - r.v(b)) * scale; u[k] = hyp(r.u(a), r.u(b)) * scale; }
   }
+  // the exhaust air evaporator cools its small air flow close to the evaporating temperature at any speed
+  // (effectiveness about 0.8), so its ΔT barely follows the compressor speed and is not scaled
+  if (r.has("poisto") && r.has("jate")) { f.dta = r.v("poisto") - r.v("jate"); u.dta = hyp(r.u("poisto"), r.u("jate")); }
   const e = electricPower(m);
   if (fin(e.unb)) { f.iUnb = e.unb * 100; u.iUnb = 3; } // per cent
   return { f, u };
@@ -148,7 +161,10 @@ export function analyseCycle(th, m, ctx) {
   // approaches are only meaningful when the refrigerant side was measured, not estimated from the water
   if (!hi.est && r.has("meno")) put("apprCond", tcM - r.v("meno"), hyp(hi.u, r.u("meno")), false);
   if (!lo.est && ctx.type === "MLP" && r.has("lout")) put("apprEvap", r.v("lout") - t0, hyp(lo.u, r.u("lout")), false);
-  if (!lo.est && ctx.type !== "MLP" && r.has("ulko")) put("apprAir", r.v("ulko") - t0, hyp(lo.u, r.u("ulko")), false);
+  if (!lo.est && (ctx.type === "VILP" || ctx.type === "ILP") && r.has("ulko")) put("apprAir", r.v("ulko") - t0, hyp(lo.u, r.u("ulko")), false);
+  // exhaust air: the air leaving the evaporator against evaporating, and the room air entering it
+  if (!lo.est && ctx.type === "PILP" && r.has("jate")) put("apprExh", r.v("jate") - t0, hyp(lo.u, r.u("jate")), false);
+  if (!lo.est && ctx.type === "PILP" && r.has("poisto")) put("apprExhIn", r.v("poisto") - t0, hyp(lo.u, r.u("poisto")), false);
   if (r.has("lin") && !sucEst) put("sucMinusBrine", T1 - r.v("lin"), hyp(r.u("imu"), r.u("lin")), false);
   put("pr", p2 / p1, 0, lo.est || hi.est);
   put("dshRef", dshRef, 0, lo.est || hi.est);
@@ -158,7 +174,8 @@ export function analyseCycle(th, m, ctx) {
   // Without those temperatures the refrigerant's mean condensing and evaporating temperatures, whose Carnot COP is
   // lower by the heat exchangers' temperature differences, with 0.6.
   const tSnk = r.v(ctx.type === "ILP" ? "puhallus" : "meno");
-  const tSrc = r.v(ctx.type === "MLP" ? "lin" : "ulko");
+  // exhaust air gives its heat while cooling some 22 K, so its Carnot source is the air leaving the evaporator
+  const tSrc = ctx.type === "PILP" ? (r.has("jate") ? r.v("jate") : r.v("poisto") - 22) : r.v(ctx.type === "MLP" ? "lin" : "ulko");
   const fluid = fin(tSnk) && fin(tSrc) && tSnk - tSrc > 5 && ctx.mode !== "defrost";
   const [cHi, cLo] = fluid ? [tSnk, tSrc] : [tcM, t0M];
   const carnot = (cHi + 273.15) / (cHi - cLo);
@@ -207,7 +224,9 @@ export function expectedCycle(th, m, ctx) {
   let tE;
   if (ctx.type === "MLP" && r.has("lin")) tE = r.v("lin") - 3 - APPROACH.evapBrine;
   else if (ctx.type === "MLP" && r.has("lout")) tE = r.v("lout") - APPROACH.evapBrine;
-  else if (r.has("ulko")) tE = r.v("ulko") - APPROACH.evapAir;
+  else if (ctx.type === "PILP" && r.has("jate")) tE = r.v("jate") - APPROACH.evapExh;
+  else if (ctx.type === "PILP" && r.has("poisto")) tE = r.v("poisto") - APPROACH.evapExhIn;
+  else if (ctx.type !== "PILP" && r.has("ulko")) tE = r.v("ulko") - APPROACH.evapAir;
   if (!fin(tcM) || !fin(tE)) return null;
   const p2 = th.pMid(tcM), p1 = th.pDew(tE), t0 = th.tDew(p1);
   const T1 = t0 + APPROACH.sh, h1 = th.hVap(p1, T1), h2 = predictH2(th, p1, p2, T1);
