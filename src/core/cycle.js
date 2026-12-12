@@ -50,6 +50,16 @@ function lowSide(th, r, ctx, h3) {
   return null;
 }
 
+/** Temperature differences that need no refrigerant state: heating, brine, outdoor air and indoor air ΔT.
+ *  Used by the cycle and on their own when the cycle cannot be placed. */
+export function directFeatures(m) {
+  const r = reader(m), f = {}, u = {};
+  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dta", "ulko", "ulkoout"], ["dti", "puhallus", "huone"]]) {
+    if (r.has(a) && r.has(b)) { f[k] = r.v(a) - r.v(b); u[k] = hyp(r.u(a), r.u(b)); }
+  }
+  return { f, u };
+}
+
 /** Full analysis of the cycle. Returns null when neither side can be placed. */
 export function analyseCycle(th, m, ctx) {
   const r = reader(m);
@@ -82,11 +92,8 @@ export function analyseCycle(th, m, ctx) {
   if (!liqEst) put("sc", tcB - T3, hyp(hi.u, r.u("neste")), hi.est);
   if (!tdEst) put("dsh", T2 - tc, hyp(hi.u, r.u("td")), hi.est);
   if (!tdEst && !sucEst && fin(T2pred)) put("tdRes", T2 - T2pred, hyp(hi.u, lo.u, r.u("td"), 4), hi.est || lo.est);
-  const diff = (a, b) => (r.has(a) && r.has(b) ? [r.v(a) - r.v(b), hyp(r.u(a), r.u(b))] : null);
-  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dta", "ulko", "ulkoout"], ["dti", "puhallus", "huone"]]) {
-    const d = diff(a, b);
-    if (d) put(k, d[0], d[1], false);
-  }
+  const d = directFeatures(m);
+  for (const k of Object.keys(d.f)) put(k, d.f[k], d.u[k], false);
   // approaches are only meaningful when the refrigerant side was measured, not estimated from the water
   if (!hi.est && r.has("meno")) put("apprCond", tcM - r.v("meno"), hyp(hi.u, r.u("meno")), false);
   if (!lo.est && ctx.type === "MLP" && r.has("lout")) put("apprEvap", r.v("lout") - t0M, hyp(lo.u, r.u("lout")), false);

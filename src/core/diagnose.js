@@ -6,7 +6,7 @@
  * evaporating or condensing temperature count 0.6. Rules add weight to causes; the shares of the total are
  * shown as relative likelihoods, not certainties.
  */
-import { analyseCycle, expectedCycle } from "./cycle.js";
+import { analyseCycle, expectedCycle, directFeatures } from "./cycle.js";
 import { checkPlausibility, suspectFields } from "./plausibility.js";
 
 /** Causes: who can fix it (self = the owner, hvac = plumber/installer, ref = refrigeration technician
@@ -31,7 +31,9 @@ export const CAUSES = {
 /** Rule table. dir: "above" | "below" the limit. Weights per cause. src: where the rule comes from. */
 export const RULES = [
   { id: "dsh_high", f: "dsh", dir: "above", lim: 40, w: { undercharge: 2, txv_starved: 1, compressor: 0.7 }, src: "S1, vianhaku 2" },
-  { id: "dsh_low", f: "dsh", dir: "below", lim: 15, w: { txv_flood: 2.5 }, src: "vianhaku 2" },
+  // low hot gas: liquid reaching the compressor, but also almost no mass flow (valve stuck shut, S4, forum C09/C27)
+  // or a loose sensor (A01, A03); the plausibility view asks for a surface reading
+  { id: "dsh_low", f: "dsh", dir: "below", lim: 15, w: { txv_flood: 1.5, txv_starved: 0.8, sensor: 0.8 }, src: "vianhaku 2, S4, A01" },
   { id: "td_high", f: "td", dir: "above", lim: 115, w: { undercharge: 1, compressor: 0.5, heat_flow: 0.5 }, src: "S6" },
   { id: "sh_high", f: "sh", dir: "above", lim: 10, w: { undercharge: 1.5, txv_starved: 1.5, liquid_restriction: 0.5 }, src: "vianhaku 2, Sporlan 10-143" },
   { id: "sh_low", f: "sh", dir: "below", lim: 2.5, w: { txv_flood: 2.5 }, src: "vianhaku 2, S21" },
@@ -58,7 +60,15 @@ export const COMBOS = [
   { id: "combo_restriction", all: ["sh_high", "sc_high"], w: { liquid_restriction: 3, undercharge: -2 } },
   // hot gas high with small subcooling: classic undercharge
   { id: "combo_undercharge", all: ["dsh_high", "sc_low"], w: { undercharge: 2 } },
+  // superheat high with normal subcooling: the valve starves the evaporator, the charge is fine (Sporlan 10-143)
+  { id: "combo_txv_sc_ok", all: ["sh_high"], ok: ["sc"], w: { txv_starved: 1.5, undercharge: -1 } },
+  // cold hot gas and almost no heat from the brine: hardly any refrigerant flows (S4, lampopumput.info)
+  { id: "combo_no_flow", all: ["dsh_low", "dtb_low"], w: { txv_starved: 2, compressor: 1, txv_flood: -2 } },
+  // cold hot gas with no superheat: liquid floods back
+  { id: "combo_flood", all: ["dsh_low", "sh_low"], w: { txv_flood: 1.5, txv_starved: -1, sensor: -0.5 } },
 ];
+/** Plausibility warnings that ask for a check reading: they make a sensor fault a candidate. */
+export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme"];
 
 function evalRule(rule, x, unc, est) {
   if (!Number.isFinite(x)) return 0;
@@ -79,8 +89,9 @@ export function analyse(th, m, ctx) {
   const cyc = cycF || cyc0;
   const ghost = expectedCycle(th, m2, ctx) || expectedCycle(th, m, ctx);
   const res = { cyc, cyc0, checks, suspects, ghost, fired: [], causes: [], healthy: false };
-  if (!cyc0) return res;
-  const f = { ...(cycF?.f || {}) }, u = { ...(cycF?.u || {}) }, est = { ...(cycF?.est || {}) };
+  // without a cycle the temperature differences and the hot gas reading are still judged
+  const base = cycF || { ...directFeatures(m2), est: {} };
+  const f = { ...base.f }, u = { ...base.u }, est = { ...(base.est || {}) };
   if (m2.td && Number.isFinite(m2.td.v)) { f.td = m2.td.v; u.td = 0.7; est.td = false; }
   const score = {};
   const fired = [];
@@ -91,14 +102,18 @@ export function analyse(th, m, ctx) {
     for (const [c, w] of Object.entries(rule.w)) score[c] = (score[c] || 0) + w * s;
   }
   const ids = new Set(fired.map((x) => x.id));
+  const okFeature = (k) => Number.isFinite(f[k]) && !fired.some((r) => r.f === k);
   for (const c of COMBOS) {
     if (!c.all.every((id) => ids.has(id))) continue;
+    if (c.ok && !c.ok.every(okFeature)) continue;
     for (const [k, w] of Object.entries(c.w)) score[k] = (score[k] || 0) + w;
     fired.push({ id: c.id, combo: true });
   }
   // a fault found by the plausibility check is itself a cause
   const nFault = checks.filter((c) => c.level === "fault").length;
   if (nFault) score.sensor = (score.sensor || 0) + 2 + nFault;
+  const nVerify = checks.filter((c) => VERIFY_WARNINGS.includes(c.id)).length;
+  if (nVerify) score.sensor = (score.sensor || 0) + nVerify;
   const pos = Object.entries(score).filter(([, w]) => w > 0.05);
   const tot = pos.reduce((s, [, w]) => s + w, 0);
   res.causes = pos
@@ -108,7 +123,7 @@ export function analyse(th, m, ctx) {
       because: fired.filter((r) => !r.combo && RULES.find((x) => x.id === r.id).w[id] > 0),
     }));
   res.fired = fired;
-  res.healthy = !res.causes.length;
+  res.healthy = !!cyc0 && !res.causes.length;
   const top = res.causes[0];
   if (top) {
     const anyEst = top.because.some((b) => b.est);

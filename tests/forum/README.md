@@ -66,3 +66,30 @@ Oirehaun 11 osumasta 5 (C04, C05, C14, C23, V08) tulee pelkästä oireen lähtö
 ## Ylisovitusriski
 
 Dev-joukon säännöt on johdettu osin samoista ketjuista (esim. S2 ← C13, S7 ← C19, S8 ← C20, S12 ← C15). Siksi dev-luvut ovat optimistisia. Korjausehdotuksista on merkitty, mitkä nojaavat vain foorumitapauksiin. Luotettava arvio vaatii lisää held-out-tapauksia. Paras lähde olisi omien ja tuttujen koneiden mitattu data, joissa vika on korjattu ja varmistettu.
+
+## Korjaukset, versio 0.1.1
+
+| Korjaus | Vaikutus | Nojaa |
+|---|---|---|
+| ΔT:t ja kuumakaasu arvioidaan, vaikka kiertoa ei voi sijoittaa | reported: C05, C23, H01 top-1; C10, C26 top-3 | yleinen logiikka |
+| Suuri tulistus + normaali alijäähtyminen → paisari, ei vaje | C02 top-1 | Sporlan 10-143 (oppikirja) |
+| Matala kuumakaasu: tulvimisen lisäksi paisari kiinni ja anturi ehdokkaina. Yhdistelmä matala kuumakaasu + keruu-ΔT ≈ 0 → massavirta loppunut | C09 top-1, C27 top-3 | **foorumi (S4, C09, A01), ylisovitusriski** |
+| Uskottavuusvaroitukset liuos sisään > 15 °C, liuos-ΔT > 12 K, lämmitys-ΔT > 20 K: pyytävät vertailumittauksen ja nostavat anturin ehdokkaaksi | A05, A10, H02 merkitään; H02 top-3 | foorumin tarkistuslista; **rajat osin tapauksista** |
+| Oirehaku: kuumakaasu "yli 125 °C, vakaa" erotettu vastauksesta "hyppii"; ilman omaa mittausta haku jatkuu lämmityspuolelle | C10 anturi 60 % → vaje > kompressori | foorumi (C10, A02, A03) |
+| Oirehaku: HP-häly + normaali lämmitys-ΔT → pressostaatti | C15 top-1 | **S12, joka on samasta ketjusta kuin C15** |
+
+| Joukko | Polku | 0.1.0 top-1/top-3 | 0.1.1 top-1/top-3 |
+|---|---|---|---|
+| dev (23) | reported | 1 / 1 | 3 / 5 |
+| dev (23) | completed | 5 / 9 | 7 / 10 |
+| dev (21) | oirehaku | 11 / 17 | 12 / 18 |
+| holdout + semi (4) | reported | 0 / 1 | 1 / 2 |
+| holdout + semi (4) | completed | 2 / 3 | 2 / 4 |
+| anturiviat (13) | merkitty | 8 | 11 (A04-kontrolli edelleen ei-merkitty) |
+
+Ei korjattu, ehdotuksia:
+- **Kompressori vs. vaje**: lisää kenttä kompressorin virralle tai tehon nousulle ja vie kuumakaasupuu kysymykseen "onko virta tai taajuus noussut" (cop3). Ilman tätä C10, C11 ja C26 jäävät korkeintaan top-3:een.
+- **Näkölasi** (kuplii tai vaahtoaa): kysymys LP- ja kuumakaasupuuhun. Vahva vajeen merkki C23:ssa ja C24:ssä, mutta kaikissa koneissa ei ole näkölasia ja kosteusilmaisin vanhenee.
+- **Toistuva vaje täytön jälkeen** (C17) ja **punnittu täyttö** (C18) historiatietona.
+- **Syyluokat** pehmokäynnistimelle tai sähkövialle (C21, S15) ja vaihtoventtiilin vuodolle (C12, C22, S13).
+- **Aikasarjat** (HA-kortti): laskennallinen vakioarvo (A14), lukema ei reagoi käynnistykseen (A05) ja hyppivä lukema (A02, A03) näkyvät vain historiasta.

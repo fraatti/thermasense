@@ -3,6 +3,8 @@
 import { readFileSync } from "node:fs";
 import { Thermo, ATM } from "../../src/core/thermo.js";
 import { analyse, CAUSES } from "../../src/core/diagnose.js";
+import * as DIAG from "../../src/core/diagnose.js";
+const VERIFY_WARNINGS = DIAG.VERIFY_WARNINGS || [];
 import { analyseCycle, APPROACH } from "../../src/core/cycle.js";
 import { checkPlausibility } from "../../src/core/plausibility.js";
 import { SYMPTOMS, NODES } from "../../src/data/symptoms.js";
@@ -75,7 +77,7 @@ export function runSymptom(c) {
   let node = s.start;
   for (let i = 0; node !== "end" && i < 20; i++) {
     const n = NODES[node], ans = c.sym.a[node];
-    if (ans === undefined) { path.push(`${node}:–`); node = (n.a[1] || n.a[0]).next; continue; }
+    if (ans === undefined) { path.push(`${node}:–`); node = n.skip ?? (n.a[1] || n.a[0]).next; continue; }
     const a = n.a[ans];
     for (const [k, w] of Object.entries(a.w)) sc[k] = (sc[k] || 0) + w;
     path.push(`${node}:${ans}`);
@@ -95,8 +97,9 @@ export function runSensor(c, mode = "completed") {
   const ctx = { type: "MLP", mode: "heat" };
   const checks = checkPlausibility(m, ctx, analyseCycle(TH[c.ref], m, ctx));
   const faults = checks.filter((x) => x.level === "fault").map((x) => x.id);
+  const verify = checks.filter((x) => VERIFY_WARNINGS.includes(x.id)).map((x) => x.id);
   const r = analyse(TH[c.ref], m, ctx);
-  return { faults, flagged: faults.length > 0, top: r.causes[0]?.id ?? (r.cyc0 ? "healthy" : "no_cycle") };
+  return { faults, verify, flagged: faults.length > 0 || verify.length > 0, top: r.causes[0]?.id ?? (r.cyc0 ? "healthy" : "no_cycle") };
 }
 
 export { CAUSES };
