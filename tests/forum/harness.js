@@ -27,7 +27,7 @@ const fin = Number.isFinite;
 export function buildMeasurements(c, mode) {
   const f = c.facts || {}, th = TH[c.ref], type = c.type || "MLP";
   const m = {};
-  for (const k of ["meno", "paluu", "lin", "lout", "td", "imu", "neste", "hoyr", "ulko", "ulkoout", "huone", "puhallus", "teho", "virtaus", "taaj"])
+  for (const k of ["meno", "paluu", "lin", "lout", "td", "imu", "neste", "hoyr", "ulko", "huone", "puhallus", "teho", "virtaus", "taaj"])
     if (fin(f[k])) m[k] = S(f[k]);
   if (fin(f.lpg)) m.lp = S(f.lpg + ATM);
   if (fin(f.hpg)) m.hp = S(f.hpg + ATM);

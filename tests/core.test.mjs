@@ -126,11 +126,9 @@ test("fault model: no observation gives no diagnosis, and a contradiction is rep
   assert.ok(!flood || flood.against.length > 0, JSON.stringify(flood));
 });
 
-test("fault model: air side flow faults show in the air ΔT (indoor fan, outdoor fan)", () => {
-  const i = analyse(TH.R32, { huone: S(21), puhallus: S(62), ulko: S(0), ulkoout: S(-4), td: S(95) }, { type: "ILP" });
+test("fault model: an indoor air flow fault shows in the indoor air ΔT", () => {
+  const i = analyse(TH.R32, { huone: S(21), puhallus: S(62), ulko: S(0), td: S(95) }, { type: "ILP" });
   assert.equal(i.causes[0]?.id, "heat_flow", JSON.stringify(i.causes.map((c) => [c.id, c.p.toFixed(2)])));
-  const v = analyse(TH.R410A, { meno: S(35), paluu: S(29), ulko: S(2), ulkoout: S(-12), td: S(85) }, { type: "VILP" });
-  assert.equal(v.causes[0]?.id, "brine_flow", JSON.stringify(v.causes.map((c) => [c.id, c.p.toFixed(2)])));
 });
 
 test("symptom search: questions for other pump types are passed by", async () => {

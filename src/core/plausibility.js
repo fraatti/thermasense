@@ -11,7 +11,7 @@ import { reader } from "./cycle.js";
 
 /** Plausible ranges while running, °C (outside: sensor open/short circuit or wrong field). */
 export const RANGES = {
-  meno: [10, 75], paluu: [5, 70], lin: [-25, 25], lout: [-28, 22], ulko: [-35, 40], ulkoout: [-40, 40],
+  meno: [10, 75], paluu: [5, 70], lin: [-25, 25], lout: [-28, 22], ulko: [-35, 40],
   huone: [5, 35], puhallus: [5, 70], td: [20, 150], neste: [-10, 70], imu: [-35, 40], hoyr: [-40, 25], lauh: [10, 75],
 };
 

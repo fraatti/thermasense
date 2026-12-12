@@ -90,11 +90,11 @@ export function electricPower(m) {
   return { P, est: true, unb };
 }
 
-/** Temperature differences that need no refrigerant state: heating, brine, outdoor air and indoor air ΔT.
+/** Temperature differences that need no refrigerant state: heating, brine and indoor air ΔT.
  *  Used by the cycle and on their own when the cycle cannot be placed. */
 export function directFeatures(m) {
   const r = reader(m), f = {}, u = {};
-  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dta", "ulko", "ulkoout"], ["dti", "puhallus", "huone"]]) {
+  for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dti", "puhallus", "huone"]]) {
     if (r.has(a) && r.has(b)) { f[k] = r.v(a) - r.v(b); u[k] = hyp(r.u(a), r.u(b)); }
   }
   const e = electricPower(m);

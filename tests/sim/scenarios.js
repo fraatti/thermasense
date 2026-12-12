@@ -52,19 +52,19 @@ export const SETS = {
     minimal: ["meno", "paluu", "td"],
   },
   VILP: {
-    full: ["meno", "paluu", "ulko", "ulkoout", "td", "imu", "neste", "hp", "lp", "teho", "virtaus", "taaj"],
-    nopress: ["meno", "paluu", "ulko", "ulkoout", "td", "imu", "neste", "hoyr", "taaj"],
+    full: ["meno", "paluu", "ulko", "td", "imu", "neste", "hp", "lp", "teho", "virtaus", "taaj"],
+    nopress: ["meno", "paluu", "ulko", "td", "imu", "neste", "hoyr", "taaj"],
     display: ["meno", "paluu", "ulko", "td", "taaj"],
     minimal: ["meno", "paluu", "ulko"],
   },
   ILP: {
-    full: ["huone", "puhallus", "ulko", "ulkoout", "td", "lauh", "hoyr", "imu", "neste", "hp", "lp", "taaj"],
-    nopress: ["huone", "puhallus", "ulko", "ulkoout", "td", "lauh", "hoyr", "imu", "neste", "taaj"],
+    full: ["huone", "puhallus", "ulko", "td", "lauh", "hoyr", "imu", "neste", "hp", "lp", "taaj"],
+    nopress: ["huone", "puhallus", "ulko", "td", "lauh", "hoyr", "imu", "neste", "taaj"],
     display: ["huone", "puhallus", "ulko", "td", "taaj"],
     minimal: ["huone", "puhallus", "ulko"],
   },
 };
-const OWN = new Set(["imu", "neste", "hoyr", "lauh", "ulkoout", "puhallus"]);
+const OWN = new Set(["imu", "neste", "hoyr", "lauh", "puhallus"]);
 const SWAPS = { MLP: [["meno", "paluu"], ["lin", "lout"], ["imu", "neste"]], VILP: [["meno", "paluu"], ["imu", "neste"]], ILP: [["huone", "puhallus"], ["imu", "neste"]] };
 const TEMP_FIELDS = (fields) => fields.filter((f) => !["hp", "lp", "teho", "virtaus", "taaj"].includes(f));
 
@@ -98,7 +98,7 @@ export function applySensorFault(m, kind, sev, type, r) {
     // reading frozen at a stale value: the compressor-off temperature of that point (about the room or
     // source temperature), further from the truth with severity
     const k = r.pick(temps);
-    const stale = { td: 25, imu: 15, neste: 20, hoyr: 15, lauh: 20, meno: 22, paluu: 22, lin: 8, lout: 8, ulkoout: m.ulko?.v ?? 0, puhallus: m.huone?.v ?? 21 };
+    const stale = { td: 25, imu: 15, neste: 20, hoyr: 15, lauh: 20, meno: 22, paluu: 22, lin: 8, lout: 8, puhallus: m.huone?.v ?? 21 };
     const target = stale[k] ?? m[k].v;
     m[k] = { ...m[k], v: Math.round((m[k].v + (target - m[k].v) * [0, 0.4, 0.7, 1][sev]) * 10) / 10 };
     return [k];

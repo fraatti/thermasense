@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.3.7";
+export const VERSION = "0.3.8";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -17,15 +17,15 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-const st = { lang: "fi", type: "MLP", ref: "R407C", pUnit: "a", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto" };
+const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto" };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, pUnit: st.pUnit, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "pUnit", "ex", "theme"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme"]) if (typeof s[k] === "string") st[k] = s[k];
       if (s.m && typeof s.m === "object") st.m = s.m;
       if (s.fam && typeof s.fam === "object") st.fam = s.fam;
       return true;
@@ -38,6 +38,8 @@ function loadExample(id) {
   st.ex = ex.id;
   st.ref = ex.ref;
   st.m = JSON.parse(JSON.stringify(ex.m));
+  st.lo = ex.m.lp ? "a" : "pipe";
+  st.hi = ex.m.hp ? "a" : ex.m.lauh ? "pipe" : st.hi === "pipe" ? "t" : st.hi;
   st.sel = null;
 }
 /** Measurements for the core: only fields of this unit type, pressures to bar(a). */
@@ -48,9 +50,17 @@ const shownFields = () => fieldsFor(st.type).filter((f) => !f.ph || f.ph === pha
  * its transmitter. That temperature goes to pressure by the refrigerant: LP at the dew point (as superheat is
  * computed), HP at the middle of the glide (a display may use either the dew or the bubble point; for
  * single-component refrigerants they are the same). */
+/* Evaporation (lo) and condensation (hi) are each one row: entered as the pipe temperature in the two-phase
+ * part (hoyr / lauh), as the unit's displayed saturation temperature (t) or as pressure bar(a) / bar(g). */
+const SIDE = { lo: { pipe: "hoyr", p: "lp", pt: 4 }, hi: { pipe: "lauh", p: "hp" } };
+const kindsFor = (side) => (side === "lo" || st.type === "ILP" ? ["pipe", "t", "a", "g"] : ["t", "a", "g"]);
+const kindOf = (side) => { const ks = kindsFor(side); return ks.includes(st[side]) ? st[side] : ks[0]; };
+const sideField = (side) => (kindOf(side) === "pipe" ? SIDE[side].pipe : SIDE[side].p);
+const pUnitOf = (k) => kindOf(k === "lp" ? "lo" : "hi");
 function pAbs(k, x) {
-  if (st.pUnit === "g") return x + ATM;
-  if (st.pUnit === "t") { const th = REF[st.ref]; return th ? (k === "lp" ? th.pDew(x) : th.pMid(x)) : NaN; }
+  const u = pUnitOf(k);
+  if (u === "g") return x + ATM;
+  if (u === "t") { const th = REF[st.ref]; return th ? (k === "lp" ? th.pDew(x) : th.pMid(x)) : NaN; }
   return x;
 }
 /** The other way round, shown under a pressure field: pressure ↔ saturation temperature (dew/bubble). */
@@ -62,10 +72,11 @@ function pConv(k) {
   const td = th.tDew(p), tb = th.tBub(p), glide = Math.abs(td - tb) >= 0.3;
   const pTxt = `${fmt(p, 2)} bar(a) · ${fmt(p - ATM, 2)} bar(g)`;
   const tTxt = glide ? t("pUnit.dewBub", { d: fmt(td, 1), b: fmt(tb, 1) }) : `${fmt(td, 1)} °C`;
-  return st.pUnit === "t" ? `= ${pTxt}` : `= ${tTxt}`;
+  return pUnitOf(k) === "t" ? `= ${pTxt}` : `= ${tTxt}`;
 }
 function coreInput() {
   const ids = new Set(shownFields().map((f) => f.id)), m = { vaiheet: { v: phases(), src: "own" } };
+  for (const side of ["lo", "hi"]) for (const k of [SIDE[side].pipe, SIDE[side].p]) if (k !== sideField(side)) ids.delete(k);
   for (const [k, x] of Object.entries(st.m)) {
     if (!ids.has(k) || !x || !Number.isFinite(x.v) || x.src === "none") continue;
     m[k] = { v: k === "hp" || k === "lp" ? pAbs(k, x.v) : x.v, src: x.src };
@@ -112,7 +123,7 @@ const stat = (k, x, f = {}) => {
     const tr = {}, hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
     return x > hi + 10 || x < lo - 5 ? "bad" : x > hi || x < lo ? "warn" : "ok";
   }
-  const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dta: [2.5, 7, 1.5, 9], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] }[k];
+  const lim = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dti: [14, 26, 10, 30], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] }[k];
   if (!lim || !Number.isFinite(x)) return "";
   return x < lim[2] || x > lim[3] ? "bad" : x < lim[0] || x > lim[1] ? "warn" : "ok";
 };
@@ -190,7 +201,7 @@ function renderFigs(c) {
   $("figs").innerHTML =
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
-    fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dta", f.dta, "K") + fig("dti", f.dti, "K", 0) +
+    fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", f.dtw, "K") + fig("dtb", f.dtb, "K") + fig("dti", f.dti, "K", 0) +
     fig("q", f.q, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
   renderCop(c);
 }
@@ -291,13 +302,42 @@ function srcLabel(s) { return t("src." + s); }
 function rowHtml(f) {
   const v = st.m[f.id] || { v: NaN, src: "none" }, miss = v.src === "none" || !Number.isFinite(v.v) && v.src === "none";
   const [full, loc, short] = tr("field." + f.id), name = short || full;
-  const unit = f.unit === "bar" ? ({ g: "bar(g)", t: "°C" }[st.pUnit] || "bar(a)") : f.unit || "°C";
+  const unit = f.unit === "bar" ? ({ g: "bar(g)", t: "°C" }[pUnitOf(f.id)] || "bar(a)") : f.unit || "°C";
   const val = v.src === "none" || !Number.isFinite(v.v) ? "" : String(v.v).replace(".", getLang() === "fi" ? "," : ".");
-  return `<div class="row" id="row-${f.id}"><label class="nm" for="in-${f.id}">${f.pt ? f.pt + " · " : ""}${esc(name)}<small>${esc(loc)}</small></label>` +
+  return `<div class="row" id="row-${f.id}"><label class="nm" for="in-${f.id}">${f.pt ? f.pt + " · " : ""}${esc(name)}<small class="one" title="${esc(loc)}">${esc(loc)}</small></label>` +
     `<span class="inp" style="--uw:${(unit.length * 0.62 + 0.4).toFixed(1)}em"><input id="in-${f.id}" inputmode="decimal" autocomplete="off" data-f="${f.id}" value="${val}" aria-describedby="u-${f.id}"><span class="u" id="u-${f.id}">${esc(unit)}</span></span>` +
     `<button type="button" class="src ${v.src}" data-src="${f.id}" aria-label="${esc(t("src.change", { src: srcLabel(v.src) }))}">${esc(srcLabel(v.src))}</button>` +
     `<button type="button" class="qh" data-how="${f.id}" title="${esc(t("measure"))}" aria-label="${esc(t("measure") + " " + name)}">?</button>` +
-    (f.unit === "bar" ? `<div class="conv">${esc(pConv(f.id)) || "&nbsp;"}</div>` : "") + `</div>`;
+    `</div>`;
+}
+/** The combined evaporation / condensation row: a kind selector and, under the name, the conversion or the estimate. */
+function sideRow(side) {
+  const k = sideField(side), f = FIELDS.find((x) => x.id === k), kind = kindOf(side);
+  const v = st.m[k] || { v: NaN, src: "none" }, has = v.src !== "none" && Number.isFinite(v.v);
+  const unit = kind === "a" ? "bar(a)" : kind === "g" ? "bar(g)" : "°C";
+  const val = has ? String(v.v).replace(".", getLang() === "fi" ? "," : ".") : "";
+  const name = (SIDE[side].pt ? SIDE[side].pt + " · " : "") + t(side === "lo" ? "derived.te" : "derived.tc");
+  const opts = kindsFor(side).map((x) => `<option value="${x}" ${x === kind ? "selected" : ""}>${esc(t("kind." + (x === "pipe" ? (side === "lo" ? (st.type === "MLP" ? "pipeLo" : "coil") : "pipeHi") : x)))}</option>`).join("");
+  return `<div class="row side" id="row-${k}" data-side="${side}"><label class="nm" for="in-${k}">${esc(name)}</label>` +
+    `<span class="inp" style="--uw:${(unit.length * 0.62 + 0.4).toFixed(1)}em"><input id="in-${k}" inputmode="decimal" autocomplete="off" data-f="${k}" value="${val}" placeholder="${esc(sideEst(side))}" aria-describedby="u-${k}"><span class="u" id="u-${k}">${esc(unit)}</span></span>` +
+    `<button type="button" class="src ${v.src}" data-src="${k}" aria-label="${esc(t("src.change", { src: srcLabel(v.src) }))}">${esc(srcLabel(v.src))}</button>` +
+    `<button type="button" class="qh" data-how="${k}" title="${esc(t("measure"))}" aria-label="${esc(t("measure") + " " + name)}">?</button>` +
+    `<div class="sub"><select class="kind" data-kind="${side}" aria-label="${esc(t("kind.label"))}">${opts}</select><span class="conv" id="conv-${side}">${esc(sideNote(side)) || "&nbsp;"}</span></div></div>`;
+}
+/** Under the name: the entered value converted (pressure ↔ temperature), or where the estimate comes from. */
+function sideNote(side) {
+  const k = sideField(side), x = st.m[k], c = R?.cyc;
+  if (x && x.src !== "none" && Number.isFinite(x.v)) return kindOf(side) === "pipe" ? "" : pConv(k);
+  const s = c?.[side];
+  return s ? `≈ ${fmt(side === "lo" ? c.t0 : c.tcM)} °C · ${t("derived." + s.how, { u: s.u })}` : "";
+}
+/** Placeholder of an empty side row: the estimate in the row's own unit. */
+function sideEst(side) {
+  const c = R?.cyc, kind = kindOf(side);
+  if (!c?.[side]) return "";
+  const T = side === "lo" ? c.t0 : c.tcM, p = c[side].p;
+  if (kind === "a" || kind === "g") return Number.isFinite(p) ? fmt(kind === "g" ? p - ATM : p, 1) : "";
+  return fmt(T, 1);
 }
 function renderFields() {
   const fs = shownFields();
@@ -305,31 +345,26 @@ function renderFields() {
   for (const g of GROUPS) {
     const list = fs.filter((f) => f.g === g);
     if (!list.length) continue;
-    let inner = list.map(rowHtml).join("");
-    if (g === "R") inner += `<div id="derived"></div>`;
+    const combined = new Set(["hoyr", "lauh", "hp", "lp"]);
+    let inner = list.filter((f) => !combined.has(f.id)).map(rowHtml).join("");
+    if (g === "R") inner += sideRow("lo") + sideRow("hi");
     if (g === "E") inner = `<div class="lbl phsel"><span>${esc(t("elec.phases"))}</span><div class="seg" role="group">${[1, 3].map((n) => `<button type="button" data-phases="${n}" aria-pressed="${phases() === n}" class="${phases() === n ? "on" : ""}">${esc(t("elec.ph" + n))}</button>`).join("")}</div></div>` + inner;
-    if (g === "P") inner = `<label class="unit">${esc(t("pUnit.label"))} <select id="selPU"><option value="a" ${st.pUnit === "a" ? "selected" : ""}>${esc(t("pUnit.a"))}</option><option value="g" ${st.pUnit === "g" ? "selected" : ""}>${esc(t("pUnit.g"))}</option><option value="t" ${st.pUnit === "t" ? "selected" : ""}>${esc(t("pUnit.t"))}</option></select></label><p class="note">${esc(t("pUnit.note"))}</p>` + inner;
     h += `<div class="grp"><h3>${esc(t("grp." + g))}</h3>${inner}</div>`;
   }
   $("fieldGrid").innerHTML = h;
 }
 function renderDerived() {
-  const el = $("derived");
-  if (!el) return;
-  const c = R?.cyc;
-  // Both rows are always shown (– without a cycle) and the note stays on one line, so the group never changes height.
-  const row = (lab, v, side) => {
-    const note = side ? t("derived." + side.how, { u: side.u }) : "";
-    const src = !side ? "none" : side.est ? "est" : "derived";
-    return `<div class="row"><div class="nm">${esc(t(lab))}<small class="one" title="${esc(note)}">${esc(note) || "&nbsp;"}</small></div><div class="num">${side ? fmt(v) : "–"} °C</div><span class="src ${src}">${esc(side ? t(side.est ? "src.est" : "src.derived") : "–")}</span><span></span></div>`;
-  };
-  el.innerHTML = row("derived.te", c?.t0, c?.lo) + row("derived.tc", c?.tcM, c?.hi);
+  for (const side of ["lo", "hi"]) {
+    const cv = $("conv-" + side), inp = $("in-" + sideField(side));
+    if (cv) cv.innerHTML = esc(sideNote(side)) || "&nbsp;";
+    if (inp) inp.placeholder = sideEst(side);
+  }
 }
 
 function openPop(n, focus = true) {
   const c = R?.cyc;
   if (!c || !XY) return;
-  const q = c.pts.find((p) => p.n === n), f = FIELDS.find((x) => x.pt === n), pop = $("pop"), v = st.m[f.id] || { v: NaN, src: "none" };
+  const q = c.pts.find((p) => p.n === n), f = FIELDS.find((x) => x.id === (n === 4 ? sideField("lo") : FIELDS.find((y) => y.pt === n).id)), pop = $("pop"), v = st.m[f.id] || { v: NaN, src: "none" };
   if (!q || !Number.isFinite(q.h) || !Number.isFinite(q.p)) return;
   const svg = $("mainChart"), sc = svg.clientWidth / svg.viewBox.baseVal.width, wrapW = $("chartWrap").clientWidth;
   const px = XY.X(q.h) * sc, py = XY.Y(q.p) * sc;
@@ -340,7 +375,7 @@ function openPop(n, focus = true) {
   const extra = n === 1 ? `Te ${fmt(c.t0)} °C → SH ${fmt(c.f.sh)} K` : n === 2 ? `Tc ${fmt(c.tc)} °C → Td−Tc ${fmt(c.f.dsh, 0)} K` : n === 3 ? `Tc ${fmt(c.tcB)} °C → SC ${fmt(c.f.sc)} K` : `T4 ${fmt(c.T4)} °C · Te ${fmt(c.t0)} °C`;
   const name = tr("field." + f.id)[0], none = v.src === "none";
   pop.innerHTML = `<h3>${n} · ${esc(name)}<button type="button" class="x" id="popX" aria-label="${esc(t("chart.close"))}">×</button></h3>` +
-    `<div class="poprow"><input id="popIn" inputmode="decimal" autocomplete="off" aria-label="${esc(name)}" data-f="${f.id}" value="${none || !Number.isFinite(v.v) ? "" : String(v.v).replace(".", getLang() === "fi" ? "," : ".")}" placeholder="°C">` +
+    `<div class="poprow"><input id="popIn" inputmode="decimal" autocomplete="off" aria-label="${esc(name)}" data-f="${f.id}" value="${none || !Number.isFinite(v.v) ? "" : String(v.v).replace(".", getLang() === "fi" ? "," : ".")}" placeholder="${f.unit === "bar" ? ({ g: "bar(g)", t: "°C" }[pUnitOf(f.id)] || "bar(a)") : "°C"}">` +
     `<button type="button" class="src ${v.src}" data-src="${f.id}">${esc(srcLabel(v.src))}</button></div>` +
     `<div class="note">${extra}</div><div class="how"><button type="button" class="lnk" data-how="${f.id}">${esc(t("measure"))} →</button></div>`;
   pop.hidden = false;
@@ -354,7 +389,7 @@ function openPop(n, focus = true) {
 function safetyFor(id) {
   const out = [];
   if (id === "td") out.push("safetyHot");
-  if (st.type !== "MLP" && ["imu", "neste", "hoyr", "ulko", "ulkoout", "td"].includes(id)) out.push("safetyFan");
+  if (st.type !== "MLP" && ["imu", "neste", "hoyr", "ulko", "td"].includes(id)) out.push("safetyFan");
   return out;
 }
 function showHow(id) {
@@ -467,7 +502,7 @@ function bind() {
       const v = (st.m[d.src] = st.m[d.src] || { v: NaN, src: "none" });
       v.src = { sensor: "own", own: "none", none: "sensor" }[v.src] || "sensor";
       st.ex = ""; save(); renderSetup(); renderFields(); renderAnalysis();
-      if (v.src !== "none") document.getElementById(b.closest(".pop") ? "popIn" : "in-" + d.src)?.focus();
+      if (v.src !== "none") document.getElementById(b.closest(".pop") ? "popIn" : "in-" + d.src)?.focus({ preventScroll: true });
     }
     else if (d.how) showHow(d.how);
     else if ("close" in d) $("howDlg").close();
@@ -484,7 +519,7 @@ function bind() {
     const el = e.target;
     if (el.id === "selRef") { st.ref = el.value; save(); renderFields(); renderAnalysis(); }
     else if (el.id === "selEx") { if (el.value) { loadExample(el.value); save(); route(); } }
-    else if (el.id === "selPU") { st.pUnit = el.value; save(); renderFields(); renderAnalysis(); }
+    else if (el.dataset.kind) { st[el.dataset.kind] = el.value; st.ex = ""; save(); renderFields(); renderAnalysis(); }
     else if (el.dataset.f) {
       const x = parse(el.value), k = el.dataset.f;
       st.m[k] = st.m[k] || { v: NaN, src: "none" };
@@ -496,7 +531,6 @@ function bind() {
       if (el.id === "popIn") { const r = $("in-" + k); if (r) r.value = el.value; }
       renderSetup();
       if (st.m[k].src !== was) renderFields();
-      else if (k === "hp" || k === "lp") { const cv = $("row-" + k)?.querySelector(".conv"); if (cv) cv.innerHTML = esc(pConv(k)) || "&nbsp;"; }
       renderAnalysis();
     }
   });
