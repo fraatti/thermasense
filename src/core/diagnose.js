@@ -14,7 +14,6 @@
  */
 import { analyseCycle, expectedCycle, directFeatures } from "./cycle.js";
 import { checkPlausibility, suspectFields } from "./plausibility.js";
-import { STANDSTILL } from "../data/fields.js";
 
 /** Causes: who can fix it (self = the owner, hvac = plumber/installer, ref = refrigeration technician
  *  with an F-gas certificate, service = manufacturer service). Texts: i18n "cause.<id>.name/.text/.check". */
@@ -153,7 +152,7 @@ const CHECK_FACTOR = { fault: 60, warn: 2.5 };
 /** Smallest likelihood ratio against a healthy unit before any fault is named. */
 const MIN_LR = 3;
 /** Plausibility warnings that ask for a check reading: they make a sensor fault a candidate. */
-export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme", "energy_balance", "standstill_offset"];
+export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme", "energy_balance"];
 
 /** Smallest margin that counts as clearly past a limit, in the feature's own unit. */
 const MIN_MARGIN = { eta: 0.02, pr: 0.2, iUnb: 3 };
@@ -235,13 +234,7 @@ function predictReading(k, m, cyc, ctx) {
 
 /** Complete analysis: cycle, plausibility, observations and every fault hypothesis ranked. */
 export function analyse(th, mIn, ctx) {
-  // standstill offsets: the running reading of each pair is moved by the offset seen at standstill, so that
-  // the pair reads the same at equal temperature (in situ calibration, research notes 4.2)
-  const m = { ...mIn }, corrections = [];
-  for (const [a, b, k] of STANDSTILL) {
-    const off = mIn[a]?.v - mIn[b]?.v;
-    if (fin(off) && Math.abs(off) > 0.3 && m[k] && fin(m[k].v)) { m[k] = { ...m[k], v: m[k].v + off }; corrections.push({ field: k, off }); }
-  }
+  const m = { ...mIn };
   const cyc0 = analyseCycle(th, m, ctx);
   const checks = checkPlausibility(m, ctx, cyc0);
   const suspects = suspectFields(checks);
@@ -250,7 +243,7 @@ export function analyse(th, mIn, ctx) {
   const cycF = suspects.size ? analyseCycle(th, m2, ctx) : cyc0;
   const cyc = cycF || cyc0;
   const ghost = expectedCycle(th, m2, ctx) || expectedCycle(th, m, ctx);
-  const res = { cyc, cyc0, checks, suspects, ghost, fired: [], causes: [], healthy: false, obs: {}, corrections };
+  const res = { cyc, cyc0, checks, suspects, ghost, fired: [], causes: [], healthy: false, obs: {} };
   // without a cycle the temperature differences and the hot gas reading are still judged
   const base = cycF || { ...directFeatures(m2), est: {} };
   const f = { ...base.f }, u = { ...base.u }, est = { ...(base.est || {}) };
