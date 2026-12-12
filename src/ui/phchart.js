@@ -277,7 +277,7 @@ export function drawPH(svg, o) {
     const q = cyc[a.i], x = X(q.h) + (a.dx || 0) * k, y = Y(q.p) + (a.dy || 0) * k;
     const c = a.s === "ok" ? "var(--ok)" : a.s === "warn" ? "var(--warn)" : a.s === "bad" ? "var(--bad)" : "var(--mut)";
     const w = tw(a.txt, 1.05) + 16, h = 22 * k, ax = Math.min(Math.max(x - (a.anchor === "end" ? w : 0), m.l + 2), W - m.r - w);
-    lab += `<g><rect x="${ax.toFixed(1)}" y="${(y - 13 * k).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h / 2).toFixed(1)}" fill="var(--panel)" stroke="${c}" stroke-width="1.5"/><text x="${(ax + 8).toFixed(1)}" y="${(y + 2 * k).toFixed(1)}" font-size="${fs}" font-weight="600" fill="${c}">${esc(a.txt)}</text></g>`;
+    lab += `<g><rect x="${ax.toFixed(1)}" y="${(y - 13 * k).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="var(--panel)" stroke="${c}" stroke-width="1.5"/><text x="${(ax + 8).toFixed(1)}" y="${(y + 2 * k).toFixed(1)}" font-size="${fs}" font-weight="600" fill="${c}">${esc(a.txt)}</text></g>`;
   }
   if (p2s) {
     s += `<circle cx="${p2s[0].toFixed(1)}" cy="${p2s[1].toFixed(1)}" r="3.2" fill="var(--ise)"><title>${esc(t("ph.p2sTitle"))}</title></circle>`;

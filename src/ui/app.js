@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.3.4";
+export const VERSION = "0.3.5";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -17,15 +17,15 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-const st = { lang: "fi", type: "MLP", ref: "R407C", pUnit: "a", ex: "undercharge", m: {}, sel: null, fam: null };
+const st = { lang: "fi", type: "MLP", ref: "R407C", pUnit: "a", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto" };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, pUnit: st.pUnit, ex: st.ex, m: st.m, fam: st.fam })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, pUnit: st.pUnit, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "pUnit", "ex"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "pUnit", "ex", "theme"]) if (typeof s[k] === "string") st[k] = s[k];
       if (s.m && typeof s.m === "object") st.m = s.m;
       if (s.fam && typeof s.fam === "object") st.fam = s.fam;
       return true;
@@ -73,10 +73,21 @@ function coreInput() {
   return m;
 }
 
+/* Light, dark or the device's choice: the colours are light-dark() pairs, so only color-scheme changes. */
+const THEMES = ["auto", "light", "dark"];
+function applyTheme() {
+  if (!THEMES.includes(st.theme)) st.theme = "auto";
+  document.documentElement.style.colorScheme = st.theme === "auto" ? "" : st.theme;
+  const b = $("themeBtn");
+  b.textContent = { auto: "◐", light: "☀", dark: "☾" }[st.theme];
+  b.title = t("app.theme_" + st.theme);
+  b.setAttribute("aria-label", t("app.theme_" + st.theme));
+}
 /* ---------- static texts ---------- */
 function applyTexts() {
   document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
   document.querySelectorAll("[data-t-aria]").forEach((e) => e.setAttribute("aria-label", t(e.dataset.tAria)));
+  applyTheme();
   $("langBtn").textContent = t("app.other");
   $("langBtn").setAttribute("aria-label", t("app.otherLabel"));
   document.title = "ThermaSense · " + t("app.tagline");
@@ -431,6 +442,7 @@ function bind() {
     else if (d.how) showHow(d.how);
     else if ("close" in d) $("howDlg").close();
     else if (b.id === "popX") { st.sel = null; $("pop").hidden = true; renderAnalysis(); }
+    else if (b.id === "themeBtn") { st.theme = THEMES[(THEMES.indexOf(st.theme) + 1) % THEMES.length]; save(); applyTheme(); }
     else if (b.id === "langBtn") { st.lang = getLang() === "fi" ? "en" : "fi"; setLang(st.lang); save(); applyTexts(); route(); }
     else if (b.id === "clearBtn") { st.m = {}; st.ex = ""; st.sel = null; $("pop").hidden = true; save(); route(); }
     else if (d.sym) { const s = SYMPTOMS.find((x) => x.id === d.sym); Object.assign(sy, { sym: s.id, node: s.start, trail: [], hist: [], sc: { ...s.prior } }); renderSymptom(); scrollTo({ top: 0 }); }
