@@ -1,5 +1,5 @@
 export default {
-  app: { tagline: "Lämpöpumpun vianmääritys", navAnalysis: "Analyysi", navSymptom: "Oirehaku", navAbout: "Tietoa", langName: "Suomi", other: "EN", otherLabel: "In English",
+  app: { theme_auto: "Teema: laitteen mukaan (vaihda vaaleaan)", theme_light: "Teema: vaalea (vaihda tummaan)", theme_dark: "Teema: tumma (vaihda laitteen mukaiseen)", tagline: "Lämpöpumpun vianmääritys", navAnalysis: "Analyysi", navSymptom: "Oirehaku", navAbout: "Tietoa", langName: "Suomi", other: "EN", otherLabel: "In English",
     offline: "Toimii myös ilman verkkoa, kun sivu on kerran avattu." },
   setup: { ref: "Kylmäaine", type: "Laitetyyppi", example: "Esimerkki", own: "Omat arvot", clear: "Tyhjennä arvot",
     refHint: "Kylmäaine lukee laitteen arvokilvessä.", running: "Syötä arvot vakaasta käynnistä: vähintään 15 min käynnistyksestä, ei sulatuksen aikana tai heti sen jälkeen. Lämmitys ja käyttövesi analysoidaan samalla tavalla: odotukset johdetaan syötetyistä lämpötiloista." },

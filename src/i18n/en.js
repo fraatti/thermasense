@@ -1,5 +1,5 @@
 export default {
-  app: { tagline: "Heat pump fault finder", navAnalysis: "Analysis", navSymptom: "Troubleshoot", navAbout: "About", langName: "English", other: "FI", otherLabel: "Suomeksi",
+  app: { theme_auto: "Theme: follow the device (switch to light)", theme_light: "Theme: light (switch to dark)", theme_dark: "Theme: dark (switch to follow the device)", tagline: "Heat pump fault finder", navAnalysis: "Analysis", navSymptom: "Troubleshoot", navAbout: "About", langName: "English", other: "FI", otherLabel: "Suomeksi",
     offline: "Works offline once the page has been opened." },
   setup: { ref: "Refrigerant", type: "Unit type", example: "Example", own: "My values", clear: "Clear values",
     refHint: "The refrigerant is on the unit's rating plate.", running: "Enter values from a steady run: at least 15 min after start, not during or right after a defrost. Heating and hot water are analysed the same way: the expectations follow from the temperatures entered." },
