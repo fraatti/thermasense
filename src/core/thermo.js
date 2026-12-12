@@ -4,7 +4,7 @@
  * Ported from the ViCare Heat Pump Card (VhpThermo), MIT License.
  *
  * Table layout per refrigerant:
- *   sat  [[T, p_bubble, p_dew, h_liquid, h_vapour], ...]  saturation, 2 K steps
+ *   sat  [[T, p_bubble, p_dew, h_liquid, h_vapour], ...]  saturation, 2 K steps up to Tc − 3 K, then rows to Tc − 1 K
  *   tg, sh, vap  superheated vapour enthalpy grid: rows = dew temperature tg, cols = superheat sh
  *   svap, dvap   entropy and density on the same grid
  *   iso, ise, isd  isotherms, isentropes and isochores for drawing [[value, [[h, p], ...]], ...]

@@ -26,7 +26,7 @@ src/core/diagnose.js      vikamalli: vikojen sormenjäljet, anturiviat ja todenn
 src/data/                 kylmäainetaulukot, kentät, esimerkit, oirehakupuut
 src/i18n/                 käännökset (fi, en)
 src/ui/                   käyttöliittymä ja p-h-kaavio
-tools/                    kylmäainetaulukoiden generointi (CoolProp)
+tools/                    kylmäainetaulukoiden generointi (CoolProp): make_sat → make_mixtures → make_iso → make_ph_extras
 tests/                    node --test
 ```
 
