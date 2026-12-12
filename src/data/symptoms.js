@@ -2,7 +2,7 @@
  * (keys of CAUSES in core/diagnose.js) and leads to the next question or to the result ("end").
  * Texts: i18n "sym.<symptom>.*" and "q.<node>.q / .hint / .a<i> / .s<i>". how: field whose measuring
  * instructions are offered when the user has no reading. Without an answer the walk follows skip, or else the
- * neutral (second) answer's next node.
+ * neutral (second) answer's next node. types: the pump types a question applies to; others pass by its skip.
  * Water and brine side first: most HP and LP alarms come from there (Weigert 2022, Danfoss DHP, forum S12). */
 
 export const SYMPTOMS = [
@@ -27,7 +27,12 @@ export const NODES = {
   ] },
   lp2: { a: [
     { w: { brine_flow: 2 }, next: "end" },
-    { w: { brine_flow: -1.5, evaporator_fouling: 1 }, next: "lp3" },
+    { w: { brine_flow: -1.5, evaporator_fouling: 1 }, next: "lp9" },
+  ] },
+  // brine too weak freezes in the evaporator in hard frost (forum S17: 28 %, measured with an alcohol meter)
+  lp9: { types: ["MLP"], skip: "lp3", a: [
+    { w: { brine_flow: 2.5 }, next: "lp3" }, // below 25 %
+    { w: { brine_flow: -0.5 }, next: "lp3" }, // 25–35 %
   ] },
   lp3: { how: "td", a: [
     { w: { undercharge: 2, txv_starved: 1.5 }, next: "lp4" }, // Td − supply > 50 K
@@ -35,9 +40,26 @@ export const NODES = {
     { w: { txv_flood: 2, sensor: 1 }, next: "end" }, // < 20 K
   ] },
   lp4: { how: "neste", a: [
-    { w: { undercharge: 2.5 }, next: "end" }, // liquid about as warm as supply: small subcooling
-    { w: { undercharge: -1, txv_starved: 1 }, next: "end" }, // 2–8 K colder
+    { w: { undercharge: 2.5 }, next: "lp6" }, // liquid about as warm as supply: small subcooling
+    { w: { undercharge: -1, txv_starved: 1 }, next: "lp8" }, // 2–8 K colder
     { w: { liquid_restriction: 2.5, overcharge: 0.5 }, next: "lp5" }, // > 8 K colder
+  ] },
+  // signs of a leak: sight glass, oil stains (forum S16, C23, C24; lampopumput.info 1)
+  lp6: { skip: "lp7", a: [
+    { w: { undercharge: 2.5 }, next: "lp7" }, // bubbles all the time, or oil stain
+    { w: { undercharge: -0.5 }, next: "lp7" }, // clear after the first minute, no stains
+  ] },
+  // standstill pressure against the saturation pressure of the surroundings (lampopumput.info 1, Sporlan P-T,
+  // research notes 4.2); needs gauges
+  lp7: { skip: "end", a: [
+    { w: { undercharge: 3 }, next: "end" }, // lower: no liquid left
+    { w: { noncondensable: 2.5, overcharge: 0.5 }, next: "end" }, // higher: air or other gas in the circuit
+    { w: { undercharge: -0.5 }, next: "end" }, // equal
+  ] },
+  // hunting superheat or suction pressure (Danfoss TEV table, forum V05); needs gauges or a logged suction line
+  lp8: { skip: "end", a: [
+    { w: { txv_flood: 1.5, txv_starved: 0.5 }, next: "end" }, // swings
+    { w: { txv_starved: 0.5 }, next: "end" }, // steady
   ] },
   lp5: { a: [
     { w: { liquid_restriction: 3 }, next: "end" },
@@ -46,7 +68,13 @@ export const NODES = {
   // HP alarm (forum S11, S12)
   hp0: { a: [
     { w: { pressure_switch: 3 }, next: "end" }, // does not reset
-    { w: {}, next: "hp1" },
+    { w: {}, next: "hp5" },
+  ] },
+  // a leaking or half-open diverter valve heats the radiators while making hot water and causes HP alarms
+  // in winter (forum S13)
+  hp5: { types: ["MLP", "VILP"], skip: "hp1", a: [
+    { w: { diverter_valve: 3 }, next: "hp1" }, // the supply pipe warms during hot water
+    { w: { diverter_valve: -0.5 }, next: "hp1" }, // stays cool
   ] },
   hp1: { how: "meno", a: [
     { w: { heat_flow: 3 }, next: "hp2" }, // ΔT > 10 K
@@ -69,7 +97,14 @@ export const NODES = {
   // poor COP
   cop1: { a: [
     { w: { settings: 3 }, next: "end" },
-    { w: { settings: -1 }, next: "cop2" },
+    { w: { settings: -1 }, next: "cop4" },
+  ] },
+  // heater test: a day on the electric heater alone; the compressor must give a larger heating ΔT than the heater
+  // (forum S3)
+  cop4: { skip: "cop2", a: [
+    { w: { compressor: -1, undercharge: -0.5 }, next: "cop2" }, // larger with the compressor
+    { w: { compressor: 2, undercharge: 1, heat_flow: -1 }, next: "cop2" }, // smaller or the same
+    { w: { heat_flow: 2 }, next: "end" }, // the house stays cold on the heater too: heat distribution
   ] },
   cop2: { how: "td", a: [
     { w: { undercharge: 2 }, next: "lp4" },
@@ -77,12 +112,18 @@ export const NODES = {
     { w: { txv_flood: 2 }, next: "end" },
   ] },
   cop3: { how: "taaj", a: [
-    { w: { compressor: 2.5 }, next: "end" },
+    { w: { compressor: 2.5 }, next: "cop5" },
     { w: { compressor: -1, condenser_fouling: 1 }, next: "end" },
+  ] },
+  // sound and phase currents of the compressor (forum S14, S15)
+  cop5: { skip: "end", a: [
+    { w: { soft_starter: 4, compressor: -1 }, next: "end" }, // hums, half frosted, one phase current missing (S15)
+    { w: { compressor: 1.5 }, next: "end" }, // rattles or vibrates, phase currents high but even
+    { w: { soft_starter: -0.5 }, next: "end" }, // runs evenly
   ] },
   // not heating enough
   ht1: { a: [
-    { w: { controls: 4 }, next: "end" },
+    { w: { controls: 4 }, next: "ht4" },
     { w: { controls: -1 }, next: "ht2" },
   ] },
   ht2: { how: "meno", a: [
@@ -92,7 +133,19 @@ export const NODES = {
   ] },
   ht3: { a: [
     { w: { settings: 3 }, next: "end" },
-    { w: { undercharge: 1, compressor: 0.5 }, next: "cop2" },
+    { w: { undercharge: 1, compressor: 0.5 }, next: "air1" },
+  ] },
+  // the compressor does not start: does it try (forum S15: soft starter, one phase missing)
+  ht4: { skip: "end", a: [
+    { w: { soft_starter: 3, controls: -1 }, next: "end" }, // hums or clicks, trips
+    { w: {}, next: "end" }, // silent
+  ] },
+  // air units: how the outdoor coil frosts, and the supply air test at full power in frost
+  // (lampopumput.info 1, "Hemmo test"); water-to-water units skip it
+  air1: { types: ["VILP", "ILP"], skip: "cop2", a: [
+    { w: { undercharge: 2.5 }, next: "cop2" }, // frosts only partly
+    { w: { evaporator_fouling: 1.5 }, next: "cop2" }, // frozen solid or defrost does not clear it
+    { w: { undercharge: -1.5 }, next: "cop2" }, // evenly; ILP blows above +50 °C at full power in frost
   ] },
   // compressor hot / hot gas alarm (forum S6, A01–A04)
   // a steady reading above 125 °C is a real fault more often than a sensor (forum C10: 132 °C, worn compressor);
@@ -114,3 +167,9 @@ export const NODES = {
     { w: { heat_flow: -1 }, next: "lp4" },
   ] },
 };
+
+/** Next node to ask for this pump type: questions that do not apply pass on by their skip. */
+export function nextNode(node, type) {
+  for (let i = 0; node !== "end" && NODES[node]?.types && !NODES[node].types.includes(type) && i < 20; i++) node = NODES[node].skip;
+  return node;
+}

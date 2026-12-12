@@ -4,7 +4,7 @@ import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
 import { analyse, CAUSES, RULES, limitOf } from "../core/diagnose.js";
 import { FIELDS, GROUPS, DEFAULT_REF, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
-import { SYMPTOMS, NODES } from "../data/symptoms.js";
+import { SYMPTOMS, NODES, nextNode } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 
@@ -277,13 +277,13 @@ function answer(i) {
     sy.hist.push([sy.node, {}]);
     sy.trail.push([sy.node, "skip"]);
     // without a reading the neutral (middle) answer's path is followed
-    sy.node = n.skip ?? (n.a[1] || n.a[0]).next;
+    sy.node = nextNode(n.skip ?? (n.a[1] || n.a[0]).next, st.type);
   } else {
     const a = n.a[i];
     for (const [k, w] of Object.entries(a.w)) sy.sc[k] = (sy.sc[k] || 0) + w;
     sy.hist.push([sy.node, a.w]);
     sy.trail.push([sy.node, i]);
-    sy.node = a.next;
+    sy.node = nextNode(a.next, st.type);
   }
   renderSymptom();
 }

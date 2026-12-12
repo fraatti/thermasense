@@ -7,7 +7,7 @@ import * as DIAG from "../../src/core/diagnose.js";
 const VERIFY_WARNINGS = DIAG.VERIFY_WARNINGS || [];
 import { analyseCycle, APPROACH } from "../../src/core/cycle.js";
 import { checkPlausibility } from "../../src/core/plausibility.js";
-import { SYMPTOMS, NODES } from "../../src/data/symptoms.js";
+import { SYMPTOMS, NODES, nextNode } from "../../src/data/symptoms.js";
 
 const data = JSON.parse(readFileSync(new URL("../../src/data/refrigerants.json", import.meta.url)));
 export const TH = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, new Thermo(k, v)]));
@@ -77,11 +77,11 @@ export function runSymptom(c) {
   let node = s.start;
   for (let i = 0; node !== "end" && i < 20; i++) {
     const n = NODES[node], ans = c.sym.a[node];
-    if (ans === undefined) { path.push(`${node}:–`); node = n.skip ?? (n.a[1] || n.a[0]).next; continue; }
+    if (ans === undefined) { path.push(`${node}:–`); node = nextNode(n.skip ?? (n.a[1] || n.a[0]).next, c.type || "MLP"); continue; }
     const a = n.a[ans];
     for (const [k, w] of Object.entries(a.w)) sc[k] = (sc[k] || 0) + w;
     path.push(`${node}:${ans}`);
-    node = a.next;
+    node = nextNode(a.next, c.type || "MLP");
   }
   const arr = Object.entries(sc).map(([k, v]) => [k, Math.max(v, 0.05)]);
   const tot = arr.reduce((s, x) => s + x[1], 0);

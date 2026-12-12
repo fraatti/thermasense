@@ -132,3 +132,12 @@ test("fault model: air units never get a brine fault and the ILP no heating-flow
   const i = analyse(TH.R32, { huone: S(21), puhallus: S(30), ulko: S(0), td: S(110) }, { type: "ILP" });
   assert.ok(!i.causes.some((c) => c.id === "heat_flow" || c.id === "brine_flow"));
 });
+
+test("symptom search: questions for other pump types are passed by", async () => {
+  const { NODES, nextNode } = await import("../src/data/symptoms.js");
+  assert.equal(nextNode("air1", "MLP"), "cop2");
+  assert.equal(nextNode("air1", "ILP"), "air1");
+  assert.equal(nextNode("hp5", "ILP"), "hp1");
+  assert.equal(nextNode("lp9", "VILP"), "lp3");
+  for (const [id, n] of Object.entries(NODES)) if (n.types) assert.ok(n.skip, `${id} needs a skip`);
+});

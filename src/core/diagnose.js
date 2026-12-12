@@ -32,6 +32,10 @@ export const CAUSES = {
   pressure_switch: { who: "service" },
   settings: { who: "self" },
   controls: { who: "service" },
+  // only from the symptom search: they leave no mark in the temperatures
+  diverter_valve: { who: "hvac" },
+  soft_starter: { who: "service" },
+  noncondensable: { who: "ref" },
 };
 
 /** Normal bands of the features. dir: "above" | "below" marks the high or low edge; src: where it comes from.
