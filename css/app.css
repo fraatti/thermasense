@@ -172,3 +172,13 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 .chartcard.big{position:fixed;inset:0;z-index:50;border-radius:0;overflow:auto;margin:0}
 body.noscroll{overflow:hidden}
 .conv{grid-column:1/-1;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;margin-top:-4px}
+/* field rows: unit shown inside the input also when it has a value; long names wrap; narrow groups stack */
+.inp{position:relative;display:block}
+.row .inp input{padding-inline-end:calc(8px + var(--uw,2.2em))}
+.inp .u{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--mut);pointer-events:none}
+.row .nm{overflow-wrap:anywhere;hyphens:auto}
+.grp{container-type:inline-size}
+@container (max-width:330px){
+ .row{grid-template-columns:minmax(0,1fr) auto}
+ .row .nm{grid-column:1/-1}
+}

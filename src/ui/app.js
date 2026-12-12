@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.3.5";
+export const VERSION = "0.3.6";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -272,11 +272,11 @@ function candidates(list) {
 function srcLabel(s) { return t("src." + s); }
 function rowHtml(f) {
   const v = st.m[f.id] || { v: NaN, src: "none" }, miss = v.src === "none" || !Number.isFinite(v.v) && v.src === "none";
-  const [name, loc] = tr("field." + f.id);
+  const [full, loc, short] = tr("field." + f.id), name = short || full;
   const unit = f.unit === "bar" ? ({ g: "bar(g)", t: "°C" }[st.pUnit] || "bar(a)") : f.unit || "°C";
   const val = v.src === "none" || !Number.isFinite(v.v) ? "" : String(v.v).replace(".", getLang() === "fi" ? "," : ".");
   return `<div class="row" id="row-${f.id}"><label class="nm" for="in-${f.id}">${f.pt ? f.pt + " · " : ""}${esc(name)}<small>${esc(loc)}</small></label>` +
-    `<input id="in-${f.id}" inputmode="decimal" autocomplete="off" data-f="${f.id}" value="${val}" placeholder="${unit}">` +
+    `<span class="inp" style="--uw:${(unit.length * 0.62 + 0.4).toFixed(1)}em"><input id="in-${f.id}" inputmode="decimal" autocomplete="off" data-f="${f.id}" value="${val}" aria-describedby="u-${f.id}"><span class="u" id="u-${f.id}">${esc(unit)}</span></span>` +
     `<button type="button" class="src ${v.src}" data-src="${f.id}" aria-label="${esc(t("src.change", { src: srcLabel(v.src) }))}">${esc(srcLabel(v.src))}</button>` +
     (f.unit === "bar" && pConv(f.id) ? `<div class="conv">${esc(pConv(f.id))}</div>` : "") +
     (miss || v.src === "own" ? `<div class="how">${esc(t(miss ? "missing" : "ownNote"))} <button type="button" class="lnk" data-how="${f.id}">${esc(t("measure"))} →</button></div>` : "") + `</div>`;
@@ -289,6 +289,7 @@ function renderFields() {
     if (!list.length) continue;
     let inner = list.map(rowHtml).join("");
     if (g === "R") inner += `<div id="derived"></div>`;
+    if (g === "Z") inner = `<p class="note">${esc(t("grp.Znote"))}</p>` + inner;
     if (g === "E") inner = `<div class="lbl phsel"><span>${esc(t("elec.phases"))}</span><div class="seg" role="group">${[1, 3].map((n) => `<button type="button" data-phases="${n}" aria-pressed="${phases() === n}" class="${phases() === n ? "on" : ""}">${esc(t("elec.ph" + n))}</button>`).join("")}</div></div>` + inner;
     if (g === "P") inner = `<label class="unit">${esc(t("pUnit.label"))} <select id="selPU"><option value="a" ${st.pUnit === "a" ? "selected" : ""}>${esc(t("pUnit.a"))}</option><option value="g" ${st.pUnit === "g" ? "selected" : ""}>${esc(t("pUnit.g"))}</option><option value="t" ${st.pUnit === "t" ? "selected" : ""}>${esc(t("pUnit.t"))}</option></select></label><p class="note">${esc(t("pUnit.note"))}</p>` + inner;
     h += `<div class="grp"><h3>${esc(t("grp." + g))}</h3>${inner}</div>`;
