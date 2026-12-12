@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.3.6";
+export const VERSION = "0.3.7";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -168,6 +168,20 @@ function renderAnalysis() {
   renderDiag();
   renderDerived();
   if (st.sel && c) openPop(st.sel, false);
+  holdHeight();
+}
+/* Keep the chart and diagnosis cards at the tallest height seen for this unit type and window width, so that
+ * changing a value or a source (a cycle that comes and goes, a longer diagnosis) does not make the page jump. */
+let held = "";
+function holdHeight() {
+  const key = st.type + ":" + window.innerWidth;
+  for (const id of ["chartCard", "diag"]) {
+    const el = $(id);
+    if (key !== held) el.style.minHeight = "";
+    const h = Math.ceil(el.getBoundingClientRect().height);
+    if (h > (parseFloat(el.style.minHeight) || 0)) el.style.minHeight = h + "px";
+  }
+  held = key;
 }
 
 function renderFigs(c) {
@@ -283,7 +297,7 @@ function rowHtml(f) {
     `<span class="inp" style="--uw:${(unit.length * 0.62 + 0.4).toFixed(1)}em"><input id="in-${f.id}" inputmode="decimal" autocomplete="off" data-f="${f.id}" value="${val}" aria-describedby="u-${f.id}"><span class="u" id="u-${f.id}">${esc(unit)}</span></span>` +
     `<button type="button" class="src ${v.src}" data-src="${f.id}" aria-label="${esc(t("src.change", { src: srcLabel(v.src) }))}">${esc(srcLabel(v.src))}</button>` +
     `<button type="button" class="qh" data-how="${f.id}" title="${esc(t("measure"))}" aria-label="${esc(t("measure") + " " + name)}">?</button>` +
-    (f.unit === "bar" && pConv(f.id) ? `<div class="conv">${esc(pConv(f.id))}</div>` : "") + `</div>`;
+    (f.unit === "bar" ? `<div class="conv">${esc(pConv(f.id)) || "&nbsp;"}</div>` : "") + `</div>`;
 }
 function renderFields() {
   const fs = shownFields();
@@ -303,9 +317,13 @@ function renderDerived() {
   const el = $("derived");
   if (!el) return;
   const c = R?.cyc;
-  if (!c) { el.innerHTML = ""; return; }
-  const row = (lab, v, side) => `<div class="row"><div class="nm">${esc(t(lab))}<small>${esc(t("derived." + side.how, { u: side.u }))}</small></div><div class="num">${fmt(v)} °C</div><span class="src ${side.est ? "est" : "derived"}">${esc(t(side.est ? "src.est" : "src.derived"))}</span></div>`;
-  el.innerHTML = row("derived.te", c.t0, c.lo) + row("derived.tc", c.tcM, c.hi);
+  // Both rows are always shown (– without a cycle) and the note stays on one line, so the group never changes height.
+  const row = (lab, v, side) => {
+    const note = side ? t("derived." + side.how, { u: side.u }) : "";
+    const src = !side ? "none" : side.est ? "est" : "derived";
+    return `<div class="row"><div class="nm">${esc(t(lab))}<small class="one" title="${esc(note)}">${esc(note) || "&nbsp;"}</small></div><div class="num">${side ? fmt(v) : "–"} °C</div><span class="src ${src}">${esc(side ? t(side.est ? "src.est" : "src.derived") : "–")}</span><span></span></div>`;
+  };
+  el.innerHTML = row("derived.te", c?.t0, c?.lo) + row("derived.tc", c?.tcM, c?.hi);
 }
 
 function openPop(n, focus = true) {
@@ -478,7 +496,7 @@ function bind() {
       if (el.id === "popIn") { const r = $("in-" + k); if (r) r.value = el.value; }
       renderSetup();
       if (st.m[k].src !== was) renderFields();
-      else if (k === "hp" || k === "lp") { const row = $("row-" + k); row?.querySelector(".conv")?.remove(); if (row && pConv(k)) row.querySelector(".qh").insertAdjacentHTML("afterend", `<div class="conv">${esc(pConv(k))}</div>`); }
+      else if (k === "hp" || k === "lp") { const cv = $("row-" + k)?.querySelector(".conv"); if (cv) cv.innerHTML = esc(pConv(k)) || "&nbsp;"; }
       renderAnalysis();
     }
   });

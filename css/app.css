@@ -231,3 +231,10 @@ h3{font-size:14px;margin:10px 0 4px}
 .phtabs{margin-top:6px}.phtabs table{font-size:12px}
 @container (max-width:250px){.row{grid-template-columns:minmax(0,1fr) auto 22px}.row .nm{grid-column:1/-1}}
 @media (max-width:700px){.bnav a{min-height:46px;padding:4px}.stage{padding:8px}.card{padding:8px 10px}}
+/* stable rows: fixed columns, so nothing moves when a source or value changes */
+.row{grid-template-columns:minmax(0,1fr) 84px 92px 22px}
+.row .src{width:92px;justify-content:center;text-align:center;padding-inline:4px}
+#derived .row{grid-template-columns:minmax(0,1fr) 84px 92px 22px}
+#derived .row .num{text-align:end}
+@container (max-width:250px){.row{grid-template-columns:minmax(0,1fr) 92px 22px}}
+#derived small.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
