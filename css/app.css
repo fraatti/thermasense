@@ -171,3 +171,4 @@ dialog::backdrop{background:rgba(6,34,46,.55)}
 .baltab tr[title]{cursor:help}
 .chartcard.big{position:fixed;inset:0;z-index:50;border-radius:0;overflow:auto;margin:0}
 body.noscroll{overflow:hidden}
+.conv{grid-column:1/-1;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;margin-top:-4px}

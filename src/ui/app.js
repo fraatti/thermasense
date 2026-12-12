@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.3.3";
+export const VERSION = "0.3.4";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -44,11 +44,31 @@ function loadExample(id) {
 const phases = () => (st.m.vaiheet?.v === 1 ? 1 : st.m.vaiheet?.v === 3 ? 3 : st.type === "ILP" ? 1 : 3);
 /** Fields shown for this unit type and number of phases. */
 const shownFields = () => fieldsFor(st.type).filter((f) => !f.ph || f.ph === phases());
+/* Pressures are entered as bar(a), bar(g) or as the saturation temperature the unit's display computes from
+ * its transmitter. That temperature goes to pressure by the refrigerant: LP at the dew point (as superheat is
+ * computed), HP at the middle of the glide (a display may use either the dew or the bubble point; for
+ * single-component refrigerants they are the same). */
+function pAbs(k, x) {
+  if (st.pUnit === "g") return x + ATM;
+  if (st.pUnit === "t") { const th = REF[st.ref]; return th ? (k === "lp" ? th.pDew(x) : th.pMid(x)) : NaN; }
+  return x;
+}
+/** The other way round, shown under a pressure field: pressure ↔ saturation temperature (dew/bubble). */
+function pConv(k) {
+  const x = st.m[k], th = REF[st.ref];
+  if (!th || !x || x.src === "none" || !Number.isFinite(x.v)) return "";
+  const p = pAbs(k, x.v);
+  if (!Number.isFinite(p)) return "";
+  const td = th.tDew(p), tb = th.tBub(p), glide = Math.abs(td - tb) >= 0.3;
+  const pTxt = `${fmt(p, 2)} bar(a) · ${fmt(p - ATM, 2)} bar(g)`;
+  const tTxt = glide ? t("pUnit.dewBub", { d: fmt(td, 1), b: fmt(tb, 1) }) : `${fmt(td, 1)} °C`;
+  return st.pUnit === "t" ? `= ${pTxt}` : `= ${tTxt}`;
+}
 function coreInput() {
   const ids = new Set(shownFields().map((f) => f.id)), m = { vaiheet: { v: phases(), src: "own" } };
   for (const [k, x] of Object.entries(st.m)) {
     if (!ids.has(k) || !x || !Number.isFinite(x.v) || x.src === "none") continue;
-    m[k] = { v: (k === "hp" || k === "lp") && st.pUnit === "g" ? x.v + ATM : x.v, src: x.src };
+    m[k] = { v: k === "hp" || k === "lp" ? pAbs(k, x.v) : x.v, src: x.src };
   }
   return m;
 }
@@ -242,11 +262,12 @@ function srcLabel(s) { return t("src." + s); }
 function rowHtml(f) {
   const v = st.m[f.id] || { v: NaN, src: "none" }, miss = v.src === "none" || !Number.isFinite(v.v) && v.src === "none";
   const [name, loc] = tr("field." + f.id);
-  const unit = f.unit === "bar" ? (st.pUnit === "g" ? "bar(g)" : "bar(a)") : f.unit || "°C";
+  const unit = f.unit === "bar" ? ({ g: "bar(g)", t: "°C" }[st.pUnit] || "bar(a)") : f.unit || "°C";
   const val = v.src === "none" || !Number.isFinite(v.v) ? "" : String(v.v).replace(".", getLang() === "fi" ? "," : ".");
   return `<div class="row" id="row-${f.id}"><label class="nm" for="in-${f.id}">${f.pt ? f.pt + " · " : ""}${esc(name)}<small>${esc(loc)}</small></label>` +
     `<input id="in-${f.id}" inputmode="decimal" autocomplete="off" data-f="${f.id}" value="${val}" placeholder="${unit}">` +
     `<button type="button" class="src ${v.src}" data-src="${f.id}" aria-label="${esc(t("src.change", { src: srcLabel(v.src) }))}">${esc(srcLabel(v.src))}</button>` +
+    (f.unit === "bar" && pConv(f.id) ? `<div class="conv">${esc(pConv(f.id))}</div>` : "") +
     (miss || v.src === "own" ? `<div class="how">${esc(t(miss ? "missing" : "ownNote"))} <button type="button" class="lnk" data-how="${f.id}">${esc(t("measure"))} →</button></div>` : "") + `</div>`;
 }
 function renderFields() {
@@ -258,9 +279,8 @@ function renderFields() {
     let inner = list.map(rowHtml).join("");
     if (g === "R") inner += `<div id="derived"></div>`;
     if (g === "E") inner = `<div class="lbl phsel"><span>${esc(t("elec.phases"))}</span><div class="seg" role="group">${[1, 3].map((n) => `<button type="button" data-phases="${n}" aria-pressed="${phases() === n}" class="${phases() === n ? "on" : ""}">${esc(t("elec.ph" + n))}</button>`).join("")}</div></div>` + inner;
-    if (g === "P") inner = `<label class="unit">${esc(t("pUnit.label"))} <select id="selPU"><option value="a" ${st.pUnit === "a" ? "selected" : ""}>${esc(t("pUnit.a"))}</option><option value="g" ${st.pUnit === "g" ? "selected" : ""}>${esc(t("pUnit.g"))}</option></select></label>` + inner;
-    const open = g === "P" && (st.m.hp?.src !== "none" && Number.isFinite(st.m.hp?.v) || st.m.lp?.src !== "none" && Number.isFinite(st.m.lp?.v));
-    h += g === "P" ? `<details class="grp" ${open ? "open" : ""}><summary>${esc(t("grp." + g))}</summary>${inner}</details>` : `<div class="grp"><h3>${esc(t("grp." + g))}</h3>${inner}</div>`;
+    if (g === "P") inner = `<label class="unit">${esc(t("pUnit.label"))} <select id="selPU"><option value="a" ${st.pUnit === "a" ? "selected" : ""}>${esc(t("pUnit.a"))}</option><option value="g" ${st.pUnit === "g" ? "selected" : ""}>${esc(t("pUnit.g"))}</option><option value="t" ${st.pUnit === "t" ? "selected" : ""}>${esc(t("pUnit.t"))}</option></select></label><p class="note">${esc(t("pUnit.note"))}</p>` + inner;
+    h += `<div class="grp"><h3>${esc(t("grp." + g))}</h3>${inner}</div>`;
   }
   $("fieldGrid").innerHTML = h;
 }
@@ -420,7 +440,7 @@ function bind() {
   });
   document.addEventListener("change", (e) => {
     const el = e.target;
-    if (el.id === "selRef") { st.ref = el.value; save(); renderAnalysis(); }
+    if (el.id === "selRef") { st.ref = el.value; save(); renderFields(); renderAnalysis(); }
     else if (el.id === "selEx") { if (el.value) { loadExample(el.value); save(); route(); } }
     else if (el.id === "selPU") { st.pUnit = el.value; save(); renderFields(); renderAnalysis(); }
     else if (el.dataset.f) {
@@ -434,6 +454,7 @@ function bind() {
       if (el.id === "popIn") { const r = $("in-" + k); if (r) r.value = el.value; }
       renderSetup();
       if (st.m[k].src !== was) renderFields();
+      else if (k === "hp" || k === "lp") { const row = $("row-" + k); row?.querySelector(".conv")?.remove(); if (row && pConv(k)) row.querySelector("button.src").insertAdjacentHTML("afterend", `<div class="conv">${esc(pConv(k))}</div>`); }
       renderAnalysis();
     }
   });
