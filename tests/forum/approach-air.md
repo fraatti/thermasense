@@ -1,10 +1,10 @@
 # Ilmahöyrystimen lähestymisero (ulkoilma − Te)
 
-Tämä dokumentti perustelee funktion `airApproach` ja arvot `APPROACH.evapAir*` (src/core/cycle.js) sekä säännön `appr_air_high` (src/core/diagnose.js). Ensimmäinen selvitys tehtiin vikatapauksista 12.12.2026 (0.5.0), ja se täydennettiin kirjallisuudella samana päivänä (0.5.1).
+Tämä dokumentti perustelee funktion `airApproach` ja arvot `APPROACH.evapAir*` (src/core/cycle.js) sekä säännön `appr_air_high` (src/core/diagnose.js). Ensimmäinen selvitys tehtiin vikatapauksista 12.12.2026 (0.5.0), ja se täydennettiin kirjallisuudella samana päivänä (0.5.2).
 
 Te on höyrystymisen kastepiste (`pDew`). Ero lasketaan ulkoilmasta, joka tulee kennolle.
 
-## Nykyiset arvot (0.5.1)
+## Nykyiset arvot (0.5.2)
 
 | Tilanne | Odotettu ero | Epävarmuus | Hälytysraja `appr_air_high` |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Taajuus rajataan 20–120 Hz:iin kuten muissa taajuusskaalauksissa (`directFeatu
 5. **On/off-kone** käy aina täydellä teholla: 11–14 K on normaali, 19 K taulukkoarvo on mahdollinen pakkasella. Ilman taajuutta raja 14 K hyväksyy on/off-koneiden normaalialueen ylärajan.
 6. Vanha 12 K:n raja olisi antanut väärän hälytyksen terveelle on/off-koneelle ja invertterille suurella taajuudella. Toisaalta 30 Hz:llä yli 11 K on jo epäilyttävä, minkä taajuusriippuva raja nyt huomioi.
 
-## Vaikutus testeihin (0.5.1)
+## Vaikutus testeihin (0.5.2)
 
 - Foorumitapausten tulokset eivät muuttuneet.
 - Simulaattori (seed 1): full top-1 48 → 47 %, nopress 46 → 45 %, väärät hälytykset 8 → 7 % ja 10 → 9 %. Lievä ilmavirran tai höyrystimen likaantumisen vika (UA × 0,6, ilmavirta × 0,55) jää VILP- ja ILP-koneilla useammin alle rajan. Simulaattorissa terve kone on aina 60 Hz:llä ja ilman huurretta, joten se ei näytä väärien hälytysten hintaa todellisilla koneilla. Simulaattorin README:n mukaan sääntöjä ei viritetä mallia vastaan.
