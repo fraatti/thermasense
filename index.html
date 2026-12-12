@@ -89,7 +89,13 @@
 <script type="module">
 import { start } from "./src/ui/app.js";
 start().catch((e) => { document.body.classList.remove("loading"); document.getElementById("app").insertAdjacentHTML("afterbegin", `<p class="card">${String(e).replace(/</g, "&lt;")}</p>`); });
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  // a new release: once its service worker takes over, load the page once more so the new files show at once
+  const had = !!navigator.serviceWorker.controller;
+  let done = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !done) { done = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js").then((r) => r.update()).catch(() => {});
+}
 </script>
 </body>
 </html>
