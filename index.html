@@ -36,18 +36,18 @@
 
 <section id="v-analysis" data-view>
  <div class="setup">
-  <label><span data-t="setup.ref">Kylmäaine</span><select id="selRef"></select></label>
+  <label><span data-t="setup.ref">Kylmäaine</span><select id="selRef" data-t-tip="tip.ref"></select></label>
   <div class="lbl"><span data-t="setup.type">Laitetyyppi</span><div class="seg" id="segType" role="group"></div></div>
-  <label><span data-t="setup.example">Esimerkki</span><select id="selEx"></select></label>
-  <button type="button" class="btn sec" id="clearBtn" data-t="setup.clear">Tyhjennä arvot</button>
+  <label><span data-t="setup.example">Esimerkki</span><select id="selEx" data-t-tip="tip.ex"></select></label>
+  <button type="button" class="btn sec" id="clearBtn" data-t="setup.clear" data-t-tip="tip.clear">Tyhjennä arvot</button>
  </div>
  <p class="note top0" data-t="setup.running"></p>
  <div class="grid">
   <div class="card chartcard" id="chartCard">
    <div class="charthead">
     <h2 data-t="chart.title">Kylmäpiiri log p-h -kaaviossa</h2>
-    <div class="legend"><span><i class="h"></i><span data-t="chart.lgHot"></span></span><span><i class="xp"></i><span data-t="chart.lgExp"></span></span><span><i class="c"></i><span data-t="chart.lgCold"></span></span><span><i class="e"></i><span data-t="chart.estimated"></span></span><span><i class="g"></i><span data-t="chart.expected"></span></span><button type="button" class="lnk" data-how="twoPhase" data-t="chart.whatIs"></button></div>
-    <div class="famchips" id="chartTools"><span id="famChips"></span><button type="button" class="btn sec bigbtn" id="bigBtn" aria-pressed="false" data-t="ph.big">Suurenna</button></div>
+    <div class="legend"><span data-t-tip="tip.lgHot"><i class="h"></i><span data-t="chart.lgHot"></span></span><span data-t-tip="tip.lgExp"><i class="xp"></i><span data-t="chart.lgExp"></span></span><span data-t-tip="tip.lgCold"><i class="c"></i><span data-t="chart.lgCold"></span></span><span data-t-tip="tip.lgEst"><i class="e"></i><span data-t="chart.estimated"></span></span><span data-t-tip="tip.lgExp2"><i class="g"></i><span data-t="chart.expected"></span></span><button type="button" class="lnk" data-how="twoPhase" data-t="chart.whatIs"></button></div>
+    <div class="famchips" id="chartTools"><span id="famChips"></span><button type="button" class="btn sec bigbtn" id="bigBtn" aria-pressed="false" data-t="ph.big" data-t-tip="tip.big">Suurenna</button></div>
    </div>
    <div class="chartwrap" id="chartWrap">
     <svg id="mainChart" role="img" aria-label="log p-h"></svg>
