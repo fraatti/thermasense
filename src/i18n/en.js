@@ -115,6 +115,7 @@ export default {
     s_lout: ["Same moment as the comparison brine in.", "The difference from brine in is the offset of the pair."],
     title: "How to measure: {name}", where: "Where", use: "What it is used for",
     general: "A thermometer with a pipe probe (type K thermocouple or NTC surface probe), thermal paste and insulating tape is enough. Let the reading settle for 2–3 min and measure in a steady run.",
+    safety: "Safety. The discharge line can be above 100 °C and the outdoor fan can start without warning.",
     ok: "OK",
     meno: ["Heating supply pipe 20–50 cm from the unit, before any mixing valve. Probe on top of the pipe with paste, insulated.", "Heating ΔT and the condensing estimate (supply + 2…5 K)."],
     paluu: ["Return pipe before the unit, like the supply.", "ΔT = supply − return. Above 10 K means too little flow."],

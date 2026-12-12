@@ -115,6 +115,7 @@ export default {
     s_lout: ["Sama hetki kuin vertailun liuos sisään.", "Ero liuos sisään -lukemaan on anturiparin poikkeama."],
     title: "Miten mittaan: {name}", where: "Mistä", use: "Mihin sitä käytetään",
     general: "Välineeksi riittää putkianturillinen lämpömittari (K-tyypin termopari tai NTC-pinta-anturi), lämpötahna ja eristysnauha. Anna lukeman tasaantua 2–3 min ja mittaa vakaasta käynnistä.",
+    safety: "Turvallisuus. Kuumakaasuputki voi olla yli 100 °C ja ulkoyksikön puhallin voi käynnistyä yllättäen.",
     ok: "Selvä",
     meno: ["Lämmitysmenoputki 20–50 cm koneesta, ennen sekoitusventtiiliä. Anturi putken yläpintaan lämpötahnalla ja eristys päälle.", "Lämmityspiirin ΔT ja lauhtumislämpötilan arvio (meno + 2…5 K)."],
     paluu: ["Paluuputki ennen konetta, samalla tavalla kuin menovesi.", "ΔT = meno − paluu. Yli 10 K viittaa liian pieneen virtaukseen."],

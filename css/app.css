@@ -68,6 +68,7 @@ button.fig.open{outline:2px solid var(--acc);outline-offset:1px}
 #cops .figs{margin-top:10px}
 .copinfo{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--panel2);font-size:14px;line-height:1.45}
 .copinfo code{font-size:13px;color:var(--mut);white-space:normal}
+.safety{background:var(--warnbg);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px}
 .fig.est b::after{content:" ~";font-weight:500;opacity:.7}
 .fgrid{display:grid;gap:0 28px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .grp{margin-top:6px}

@@ -286,7 +286,7 @@ function showHow(id) {
   } else {
     const [where, use] = tr("howto." + id), name = tr("field." + id)[0];
     h = `<h2 class="dlgh">${esc(t("howto.title", { name }))}<button type="button" class="x" data-close aria-label="${esc(t("chart.close"))}">×</button></h2>` +
-      `<p><b>${esc(t("howto.where"))}:</b> ${esc(where)}</p><p><b>${esc(t("howto.use"))}:</b> ${esc(use)}</p><p class="small">${esc(t("howto.general"))}</p>`;
+      `<p><b>${esc(t("howto.where"))}:</b> ${esc(where)}</p><p><b>${esc(t("howto.use"))}:</b> ${esc(use)}</p><p class="small">${esc(t("howto.general"))}</p><div class="safety">${esc(t("howto.safety"))}</div>`;
   }
   $("howBody").innerHTML = h + `<div class="actions"><button type="button" class="btn" data-close>${esc(t("howto.ok"))}</button></div>`;
   $("howDlg").showModal();
