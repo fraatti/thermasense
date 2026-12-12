@@ -42,18 +42,20 @@
  </div>
  <p class="note top0" data-t="setup.running"></p>
  <div class="grid">
-  <div class="card">
+  <div class="card chartcard" id="chartCard">
    <div class="charthead">
     <h2 data-t="chart.title">Kylmäpiiri log p-h -kaaviossa</h2>
     <div class="legend"><span><i class="h"></i><span data-t="chart.lgHot"></span></span><span><i class="xp"></i><span data-t="chart.lgExp"></span></span><span><i class="c"></i><span data-t="chart.lgCold"></span></span><span><i class="e"></i><span data-t="chart.estimated"></span></span><span><i class="g"></i><span data-t="chart.expected"></span></span><button type="button" class="lnk" data-how="twoPhase" data-t="chart.whatIs"></button></div>
-    <div class="famchips" id="famChips"></div>
+    <div class="famchips"><span id="famChips"></span><button type="button" class="btn sec bigbtn" id="bigBtn" aria-pressed="false" data-t="ph.big">Suurenna</button></div>
    </div>
    <div class="chartwrap" id="chartWrap">
     <svg id="mainChart" role="img" aria-label="log p-h"></svg>
     <p id="chartEmpty" class="empty" data-t="chart.empty" hidden></p>
     <div class="pop" id="pop" hidden></div>
    </div>
+   <div class="phinfo" id="phinfo" aria-live="polite"></div>
    <p class="note" data-t="chart.hint"></p>
+   <div id="phtab"></div>
    <div class="figs" id="figs"></div>
    <div id="cops"></div>
   </div>
