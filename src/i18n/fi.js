@@ -33,7 +33,7 @@ export default {
     sources: "Säännöt ja lähteet", modeNote: "Jäähdytystilaa ei vielä tueta." },
   who: { self: "Itse", hvac: "LVI-asentaja", ref: "Kylmäalan liike (F-kaasupätevyys)", service: "Valmistajan huolto" },
   rule: {
-    dsh_high: "Kuumakaasun ylilämpö {x} K (raja {lim} K tälle kylmäaineelle näissä oloissa)", dsh_low: "Kuumakaasun ylilämpö vain {x} K (raja {lim} K)", td_high: "Kuumakaasu {x} °C (kompressorien raja noin 125–140 °C)",
+    dsh_high: "Kuumakaasun ylilämpö {x} K (raja {lim} K tälle kylmäaineelle näissä oloissa)", dsh_low: "Kuumakaasun ylilämpö vain {x} K (raja {lim} K)", td_high: "Kuumakaasu {x} °C (raja {lim} °C tälle kylmäaineelle; kompressorit pysähtyvät noin 125–140 °C:ssa)",
     sh_high: "Tulistus {x} K (normaali 3–10 K)", sh_low: "Tulistus vain {x} K: nesteiskun riski", sc_low: "Alijäähtyminen {x} K (normaali 2–8 K)", sc_high: "Alijäähtyminen {x} K (normaali 2–8 K)",
     dtw_high: "Lämmityspiirin ΔT {x} K (normaali 5–10 K)", dtw_low: "Lämmityspiirin ΔT vain {x} K: teho pieni", dtb_high: "Liuos-ΔT {x} K (normaali 2–5 K)", dtb_low: "Liuos-ΔT vain {x} K: höyrystin ottaa vähän lämpöä",
     dta_low: "Ulkoyksikön ilma-ΔT vain {x} K (tyypillisesti 3–6 K)", dti_low: "Puhallusilma vain {x} K huoneilmaa lämpimämpää (tyypillisesti 15–25 K)", suc_above_brine: "Imukaasu {x} K lämpimämpää kuin tuleva liuos",

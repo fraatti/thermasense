@@ -38,8 +38,9 @@ export const RULES = [
   // low hot gas: liquid reaching the compressor, but also almost no mass flow (valve stuck shut, S4, forum C09/C27)
   // or a loose sensor (A01, A03); the plausibility view asks for a surface reading
   { id: "dsh_low", f: "dsh", dir: "below", lim: (f) => (Number.isFinite(f.dshRef) ? Math.max(8, Math.min(15, f.dshRef - 15)) : 15), w: { txv_flood: 1.5, txv_starved: 0.8, sensor: 0.8 }, src: "vianhaku 2, S4, A01" },
-  // compressor limit (Copeland ZH 130–140 °C, IVT alarm 125 °C) rather than one make's observation
-  { id: "td_high", f: "td", dir: "above", lim: 125, w: { undercharge: 1, compressor: 0.5, heat_flow: 0.5 }, src: "S6, Copeland ZH" },
+  // 115 °C is already a fault for R407C/R410A (forum C23, C26); for hot-running fluids such as R32 the limit
+  // follows the healthy discharge temperature in these conditions (Tc + dshRef) plus a 10 K margin
+  { id: "td_high", f: "td", dir: "above", lim: (f) => (Number.isFinite(f.tc) && Number.isFinite(f.dshRef) ? Math.max(115, f.tc + f.dshRef + 10) : 115), w: { undercharge: 1, compressor: 0.5, heat_flow: 0.5 }, src: "S6, Copeland ZH, C23" },
   { id: "sh_high", f: "sh", dir: "above", lim: 10, w: { undercharge: 1.5, txv_starved: 1.5, liquid_restriction: 0.5 }, src: "vianhaku 2, Sporlan 10-143" },
   { id: "sh_low", f: "sh", dir: "below", lim: 2.5, w: { txv_flood: 2.5 }, src: "vianhaku 2, S21" },
   { id: "sc_low", f: "sc", dir: "below", lim: 2, w: { undercharge: 2.5 }, src: "vianhaku 2" },

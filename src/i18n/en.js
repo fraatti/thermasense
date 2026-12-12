@@ -33,7 +33,7 @@ export default {
     sources: "Rules and sources", modeNote: "Cooling mode is not supported yet." },
   who: { self: "Yourself", hvac: "Plumber / installer", ref: "Refrigeration technician (F-gas)", service: "Manufacturer service" },
   rule: {
-    dsh_high: "Discharge superheat {x} K (limit {lim} K for this refrigerant in these conditions)", dsh_low: "Discharge superheat only {x} K (limit {lim} K)", td_high: "Discharge {x} °C (compressor limit about 125–140 °C)",
+    dsh_high: "Discharge superheat {x} K (limit {lim} K for this refrigerant in these conditions)", dsh_low: "Discharge superheat only {x} K (limit {lim} K)", td_high: "Discharge {x} °C (limit {lim} °C for this refrigerant; compressors stop at about 125–140 °C)",
     sh_high: "Superheat {x} K (normal 3–10 K)", sh_low: "Superheat only {x} K: risk of liquid slugging", sc_low: "Subcooling {x} K (normal 2–8 K)", sc_high: "Subcooling {x} K (normal 2–8 K)",
     dtw_high: "Heating ΔT {x} K (normal 5–10 K)", dtw_low: "Heating ΔT only {x} K: low output", dtb_high: "Brine ΔT {x} K (normal 2–5 K)", dtb_low: "Brine ΔT only {x} K: the evaporator takes little heat",
     dta_low: "Outdoor air ΔT only {x} K (typically 3–6 K)", dti_low: "Supply air only {x} K above room air (typically 15–25 K)", suc_above_brine: "Suction gas {x} K warmer than the incoming brine",
