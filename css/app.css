@@ -257,3 +257,10 @@ html{overflow-anchor:none}
 .tipd[data-tip]:not([data-tip=""]){text-decoration:underline dotted color-mix(in srgb,var(--mut) 60%,transparent);text-underline-offset:3px;cursor:help}
 .tstip{position:absolute;z-index:60;max-width:min(340px,calc(100vw - 16px));pointer-events:none;white-space:pre-line;font-size:12px;line-height:1.4;font-weight:400;text-align:left;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:0;transform:translateY(3px);transition:opacity .12s,transform .12s}
 .tstip.show{opacity:1;transform:none}
+/* 0.3.9 layout (Tero): chart left, inputs right in their own scrolling column, results below */
+@container (min-width:900px){
+ .grid{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start}
+ .fieldscard{overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+}
+.fieldscard .fgrid{grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.rescard .figs{margin-top:0}

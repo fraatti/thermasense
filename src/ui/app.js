@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.3.9";
+export const VERSION = "0.4.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -147,9 +147,11 @@ function renderAnalysis() {
     $("phinfo").hidden = true;
     $("chartTools").hidden = true;
     $("phtab").innerHTML = "";
+    $("resCard").hidden = true;
     XY = null;
   } else {
     $("chartEmpty").hidden = true;
+    $("resCard").hidden = false;
     $("phinfo").hidden = false;
     $("chartTools").hidden = false;
     const ann = [];
@@ -190,13 +192,16 @@ function renderAnalysis() {
 let held = "";
 function holdHeight() {
   const key = st.type + ":" + window.innerWidth;
-  for (const id of ["chartCard", "diag"]) {
+  for (const id of ["chartCard", "resCard", "diag"]) {
     const el = $(id);
     if (key !== held) el.style.minHeight = "";
     const h = Math.ceil(el.getBoundingClientRect().height);
     if (h > (parseFloat(el.style.minHeight) || 0)) el.style.minHeight = h + "px";
   }
   held = key;
+  // wide layout: the inputs sit beside the chart and scroll in their own column, as tall as the chart
+  const fc = $("fieldsCard"), side = fc.getBoundingClientRect().top === $("chartCard").getBoundingClientRect().top;
+  fc.style.maxHeight = side ? $("chartCard").getBoundingClientRect().height + "px" : "";
 }
 
 function renderFigs(c) {
