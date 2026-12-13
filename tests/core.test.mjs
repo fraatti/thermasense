@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Thermo, REFRIGERANTS } from "../src/core/thermo.js";
-import { analyseCycle, airApproach } from "../src/core/cycle.js";
+import { analyseCycle, airApproach, roomApproach } from "../src/core/cycle.js";
 import { analyse } from "../src/core/diagnose.js";
 import { checkPlausibility } from "../src/core/plausibility.js";
 import { EXAMPLES } from "../src/data/examples.js";
@@ -225,4 +225,16 @@ test("air evaporator approach follows the compressor speed (tests/forum/approach
   assert.ok(Math.abs(airApproach(90).a - 12.25) < 0.01);
   assert.equal(airApproach(500).a, airApproach(120).a);
   assert.equal(airApproach(60).u, 3);
+});
+
+test("ILP condensing estimate: supply air first, room air scaled with the compressor speed", () => {
+  assert.deepEqual(roomApproach(NaN), { a: 20, u: 5 });
+  assert.ok(Math.abs(roomApproach(30).a - 14.14) < 0.01);
+  const th = TH.R32;
+  const withSupply = analyseCycle(th, { huone: S(21), puhallus: S(40), ulko: S(0) }, { type: "ILP", mode: "heat" });
+  assert.equal(withSupply.hi.how, "puhallus");
+  assert.ok(Math.abs(withSupply.tcM - 46) < 0.6);
+  const roomOnly = analyseCycle(th, { huone: S(21), ulko: S(0), taaj: S(30) }, { type: "ILP", mode: "heat" });
+  assert.equal(roomOnly.hi.how, "huone");
+  assert.ok(Math.abs(roomOnly.tcM - 35.1) < 0.6);
 });
