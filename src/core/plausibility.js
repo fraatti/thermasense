@@ -12,7 +12,7 @@ import { reader } from "./cycle.js";
 /** Plausible ranges while running, °C (outside: sensor open/short circuit or wrong field). */
 export const RANGES = {
   meno: [10, 75], paluu: [5, 70], lin: [-25, 25], lout: [-28, 22], ulko: [-35, 40],
-  huone: [5, 35], puhallus: [5, 70], poisto: [8, 35], jate: [-25, 25], td: [20, 150], neste: [-10, 70], imu: [-35, 40], hoyr: [-40, 25], lauh: [10, 75],
+  huone: [5, 35], puhallus: [5, 70], poisto: [8, 35], jate: [-25, 25], td: [20, 150], tdj: [15, 150], tvi: [5, 90], neste: [-10, 70], imu: [-35, 40], hoyr: [-40, 25], lauh: [10, 75],
 };
 
 /** Readings the electric power rests on. */
@@ -48,6 +48,15 @@ export function checkPlausibility(m, ctx, cyc) {
     if (Number.isFinite(w) && r.v("td") < w + 5) add("td_below_water", "fault", ["td"], { td: r.v("td"), w });
     else if (r.v("td") > 125 && r.v("td") < 160) add("td_very_high", "warn", ["td"], { td: r.v("td") });
   }
+  // desuperheater: the gas leaving it cannot be hotter than the gas entering it, nor colder than the heating water
+  // (it would have condensed above that); a discharge reading close to the condensing temperature in a unit with a
+  // desuperheater is often taken after it
+  if (ctx.ds && r.has("tdj")) {
+    if (r.has("td") && r.v("tdj") > r.v("td") + 2) add("ds_reversed", "fault", ["td", "tdj"], { a: r.v("td"), b: r.v("tdj") });
+    else if (r.has("meno") && r.v("tdj") < r.v("meno") - 2) add("tdj_below_water", "fault", ["tdj"], { a: r.v("tdj"), b: r.v("meno") });
+  }
+  if (ctx.ds && cyc && r.has("td") && !r.has("tdj") && Number.isFinite(cyc.f.dsh) && cyc.f.dsh < 20 && !out.some((x) => x.fields.includes("td"))) add("td_after_ds", "warn", ["td"], { x: cyc.f.dsh });
+  if (ctx.ds && cyc && Number.isFinite(cyc.f.q) && !Number.isFinite(cyc.f.qDs)) add("ds_heat_unknown", "info", [], {});
   if (cyc) {
     const th = cyc.th;
     // a cross-check against a reading that is itself already flagged proves nothing about the other one

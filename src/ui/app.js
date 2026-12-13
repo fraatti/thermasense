@@ -1,15 +1,15 @@
 /* ThermaSense user interface: Analysis (log p-h with tappable measuring points), symptom-first
  * troubleshooting and About. State is kept in localStorage on this device only. */
 import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
-import { analyse, CAUSES, RULES, limitOf } from "../core/diagnose.js";
-import { FIELDS, GROUPS, DEFAULT_REF, TYPES, fieldsFor } from "../data/fields.js";
+import { analyse, CAUSES, RULES, limitOf, unitTraits } from "../core/diagnose.js";
+import { FIELDS, GROUPS, DEFAULT_REF, TYPES, DS_TYPES, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
 import { SYMPTOMS, NODES, nextNode, symptomsFor } from "../data/symptoms.js";
 import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.5.3";
+export const VERSION = "0.5.4";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -17,15 +17,16 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto" };
+/* ds: desuperheater "" (none) | "ds" (desuperheater) | "hot" (superheat pump); valve: "" (not known) | "txv" | "eev" */
+const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto", ds: "", valve: "" };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme, ds: st.ds, valve: st.valve })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme", "ds", "valve"]) if (typeof s[k] === "string") st[k] = s[k];
       if (s.m && typeof s.m === "object") st.m = s.m;
       if (s.fam && typeof s.fam === "object") st.fam = s.fam;
       return true;
@@ -38,6 +39,8 @@ function loadExample(id) {
   st.ex = ex.id;
   st.ref = ex.ref;
   st.m = JSON.parse(JSON.stringify(ex.m));
+  st.ds = ex.ds || "";
+  st.valve = ex.valve || "";
   st.lo = ex.m.lp ? "a" : "pipe";
   st.hi = ex.m.hp ? "a" : ex.m.lauh ? "pipe" : st.hi === "pipe" ? "t" : st.hi;
   st.sel = null;
@@ -45,7 +48,11 @@ function loadExample(id) {
 /** Measurements for the core: only fields of this unit type, pressures to bar(a). */
 const phases = () => (st.m.vaiheet?.v === 1 ? 1 : st.m.vaiheet?.v === 3 ? 3 : st.type === "ILP" ? 1 : 3);
 /** Fields shown for this unit type and number of phases. */
-const shownFields = () => fieldsFor(st.type).filter((f) => !f.ph || f.ph === phases());
+const shownFields = () => fieldsFor(st.type, !!dsOn()).filter((f) => !f.ph || f.ph === phases());
+/** The desuperheater choice where the unit type can have one. */
+const dsOn = () => (DS_TYPES.includes(st.type) ? st.ds : "");
+/** Context of the core analysis: unit type, desuperheater and the traits of the unit choices. */
+const ctxOf = () => ({ type: st.type, ds: dsOn(), traits: unitTraits({ ds: dsOn(), valve: st.valve }) });
 /* Pressures are entered as bar(a), bar(g) or as the saturation temperature the unit's display computes from
  * its transmitter. That temperature goes to pressure by the refrigerant: LP at the dew point (as superheat is
  * computed), HP at the middle of the glide (a display may use either the dew or the bubble point; for
@@ -122,11 +129,11 @@ let phSel = null, phLock = false, big = false;
 const FAMS = ["iso", "ise", "isd", "qual"];
 const famOf = () => st.fam || ((($("mainChart").clientWidth || 600) < 520) ? { iso: true } : { iso: true, ise: true, qual: true });
 /* Normal and clearly abnormal limits of the figures: [ok from, ok to, bad below, bad above]. */
-const LIM = { sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dti: [14, 26, 10, 30], dta: [15, 26, 12, 28], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] };
-const dshLim = (f) => { const tr = {}; return [limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr), limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr)]; };
+const LIM = { dsEff: [0.5, 1, 0.3, 1.1], sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dti: [14, 26, 10, 30], dta: [15, 26, 12, 28], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] };
+const dshLim = (f) => { const tr = ctxOf().traits; return [limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr), limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr)]; };
 const stat = (k, x, f = {}) => {
   if (k === "dsh" && Number.isFinite(x)) {
-    const tr = {}, hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
+    const tr = ctxOf().traits, hi = limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr), lo = limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr);
     return x > hi + 10 || x < lo - 5 ? "bad" : x > hi || x < lo ? "warn" : "ok";
   }
   const lim = LIM[k];
@@ -136,7 +143,7 @@ const stat = (k, x, f = {}) => {
 
 function renderAnalysis() {
   const th = REF[st.ref];
-  R = analyse(th, coreInput(), { type: st.type, traits: {} });
+  R = analyse(th, coreInput(), ctxOf());
   const c = R.cyc, svg = $("mainChart");
   if (!c) {
     svg.innerHTML = "";
@@ -222,7 +229,7 @@ function renderFigs(c) {
     `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
     `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
     fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", raw("meno", "paluu"), "K", 1, e.dtw, f.dtw) + fig("dtb", raw("lin", "lout"), "K", 1, e.dtb, f.dtb) + fig("dti", raw("puhallus", "huone"), "K", 0, e.dti, f.dti) + fig("dta", raw("poisto", "jate"), "K", 1, e.dta, f.dta) +
-    fig("q", f.q, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
+    fig("dsEff", f.dsEff, "", 2) + fig("q", f.q, "kW") + fig("qDs", f.qDs, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
   renderCop(c);
 }
 
@@ -245,6 +252,11 @@ function figInfo(c) {
     out[k] = { msg: t("figx." + k) + " " + range(k, "K") + (Number.isFinite(hz) ? " " + t("figx.hzScaled") : ""),
       calc: `${fieldName(a)} − ${fieldName(b)} = ${n(v(a))} − ${n(v(b))} = ${n(d)} K` + (Number.isFinite(hz) ? ` · × 60 / ${n(hz, 0)} Hz = ${n(f[k])} K` : "") };
   }
+  if (Number.isFinite(f.dsEff)) {
+    const win = v("tvi"), floor = Number.isFinite(win) && win > c.tc ? `${fieldName("tvi")} ${n(win)}` : `Tc ${n(c.tc)}`;
+    out.dsEff = { msg: t("figx.dsEff") + " " + range("dsEff", ""), calc: `(T2 − ${fieldName("tdj")}) / (T2 − max(Tc, ${fieldName("tvi")})) = (${n(v("td"))} − ${n(v("tdj"))}) / (${n(v("td"))} − ${floor}) = ${n(f.dsEff, 2)}` };
+  }
+  if (Number.isFinite(f.qDs)) out.qDs = { msg: t("figx.qDs"), calc: `${n(f.q)} kW / (1 − ${n(c.dsShare, 2)}) − ${n(f.q)} kW = ${n(f.qDs)} kW` };
   if (Number.isFinite(f.pr)) out.pr = { msg: t("figx.pr"), calc: `p2 / p1 = ${n(c.p2, 2)} / ${n(c.p1, 2)} = ${n(f.pr)}` };
   if (Number.isFinite(f.iUnb)) {
     const I = ["virta1", "virta2", "virta3"].map(v), mean = I.reduce((a, b) => a + b, 0) / 3;
@@ -298,7 +310,7 @@ function renderDiag() {
     const top = R.causes[0], ct = tr("cause." + top.id);
     const rules = top.because.filter((b) => b.id);
     h = `<h2>${esc(t("diag." + R.confidence))}: <em>${esc(causeName(top))}</em></h2>` +
-      (rules.length ? `<ul class="why">${rules.map((b) => `<li>${esc(t("rule." + b.id, { x: fmt(b.x, b.f === "eta" ? 2 : Math.abs(b.x) >= 20 ? 0 : 1), lim: fmt(b.lim, b.f === "eta" ? 2 : 0) }))}${b.est ? ` <small>(${esc(t("diag.estNote"))})</small>` : ""}</li>`).join("")}</ul>` : "") +
+      (rules.length ? `<ul class="why">${rules.map((b) => `<li>${esc(t("rule." + b.id, { x: fmt(b.x, b.f === "eta" || b.f === "dsEff" ? 2 : Math.abs(b.x) >= 20 ? 0 : 1), lim: fmt(b.lim, b.f === "eta" || b.f === "dsEff" ? 2 : 0) }))}${b.est ? ` <small>(${esc(t("diag.estNote"))})</small>` : ""}</li>`).join("")}</ul>` : "") +
       (top.id === "sensor" ? sensorHtml(top) : "") +
       `<p class="fit">${esc(t("diag.fit", { n: top.fit, of: top.of }))}${top.against.length ? ". " + esc(t("diag.against", { list: top.against.map((k) => t("fig." + k)).join(", ") })) : ""}</p>` +
       (top.of <= 2 ? `<p class="note">${esc(t("diag.few"))}</p>` : "") +
@@ -306,7 +318,7 @@ function renderDiag() {
       `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share, name: causeName(c) }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
   }
   h += `<h3>${esc(t("diag.quality"))}</h3>`;
-  const shown = R.checks.filter((c) => c.level !== "info" || c.id.endsWith("estimated"));
+  const shown = R.checks.filter((c) => c.level !== "info" || c.id.endsWith("estimated") || c.id === "ds_heat_unknown");
   h += shown.length
     ? shown.map((q) => {
       const tx = tr("plaus." + q.id), p = { ...q.params, field: q.fields[0] ? fieldName(q.fields[0]) : "", run: q.fields[1] ? fieldName(q.fields[1]) : "" };
@@ -405,11 +417,16 @@ function renderFields() {
     if (!list.length) continue;
     const combined = new Set(["hoyr", "lauh", "hp", "lp"]);
     let inner = list.filter((f) => !combined.has(f.id)).map(rowHtml).join("");
-    if (g === "R") inner += sideRow("lo") + sideRow("hi");
+    if (g === "R") inner = unitChoices() + inner + sideRow("lo") + sideRow("hi");
     if (g === "E") inner = `<div class="lbl phsel"><span>${esc(t("elec.phases"))}</span><div class="seg" role="group">${[1, 3].map((n) => `<button type="button" data-phases="${n}" aria-pressed="${phases() === n}" class="${phases() === n ? "on" : ""}">${esc(t("elec.ph" + n))}</button>`).join("")}</div></div>` + inner;
     h += `<div class="grp"><h3>${esc(t("grp." + g))}</h3>${inner}</div>`;
   }
   $("fieldGrid").innerHTML = h;
+}
+/** Unit choices above the refrigerant circuit: desuperheater (water units) and expansion valve type. */
+function unitChoices() {
+  const seg = (key, opts, cur) => `<div class="lbl phsel"><span class="tipd" data-tip="${esc(t("unit." + key + "Tip"))}">${esc(t("unit." + key))}</span><div class="seg" role="group">${opts.map((o) => `<button type="button" data-${key}="${o || "none"}" aria-pressed="${cur === o}" class="${cur === o ? "on" : ""}" data-tip="${esc(t("unit." + key + "_" + (o || "none") + "Tip"))}">${esc(t("unit." + key + "_" + (o || "none")))}</button>`).join("")}</div></div>`;
+  return (DS_TYPES.includes(st.type) ? seg("ds", ["", "ds", "hot"], st.ds) : "") + seg("valve", ["", "txv", "eev"], st.valve);
 }
 function renderDerived() {
   for (const side of ["lo", "hi"]) {
@@ -448,7 +465,7 @@ function openPop(n, focus = true) {
 /* Safety notes only where they apply: the hot discharge line, and the outdoor unit's fan (air-source units). */
 function safetyFor(id) {
   const out = [];
-  if (id === "td") out.push("safetyHot");
+  if (id === "td" || id === "tdj") out.push("safetyHot");
   if (outdoorUnit() && ["imu", "neste", "hoyr", "ulko", "td"].includes(id)) out.push("safetyFan");
   return out;
 }
@@ -590,6 +607,7 @@ function bind() {
     if (d.ph === "clear") { phSel = null; phLock = false; phShow(); return; }
     if (b.id === "bigBtn") { setBig(!big); return; }
     if (d.fam) { st.fam = { ...famOf(), [d.fam]: !famOf()[d.fam] }; save(); renderAnalysis(); return; }
+    if (d.ds || d.valve) { const k = d.ds ? "ds" : "valve"; st[k] = d[k] === "none" ? "" : d[k]; st.ex = ""; save(); renderSetup(); renderFields(); renderAnalysis(); return; }
     if (d.phases) { st.m.vaiheet = { v: +d.phases, src: "own" }; save(); renderFields(); renderAnalysis(); return; }
     if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderFigs(R.cyc); return; }
     if (d.type) {

@@ -6,7 +6,9 @@
  * (Li & Braun virtual sensors; manufacturers' approach values).
  *
  * Inputs: m = { field: { v: number, src: "sensor" | "own" } } with temperatures in °C, pressures in bar
- * absolute, power in kW, flow in l/min. ctx = { type: "MLP" | "VILP" | "ILP" | "PILP", mode: "heat" | "dhw" }.
+ * absolute, power in kW, flow in l/min. ctx = { type: "MLP" | "VILP" | "ILP" | "PILP", mode: "heat" | "dhw",
+ * ds: "" | "ds" | "hot" } (ds: a desuperheater heats hot water from the hot gas before the condenser; "hot" is a
+ * superheat pump such as Lämpöässä or Oilon, built for a hot discharge).
  * Every derived value carries an uncertainty u in K and the flag est when it rests on an estimate.
  */
 
@@ -197,6 +199,20 @@ export function analyseCycle(th, m, ctx) {
   // exhaust air: the air leaving the evaporator against evaporating, and the room air entering it
   if (!lo.est && ctx.type === "PILP" && r.has("jate")) put("apprExh", r.v("jate") - t0, hyp(lo.u, r.u("jate")), false);
   if (!lo.est && ctx.type === "PILP" && r.has("poisto")) put("apprExhIn", r.v("poisto") - t0, hyp(lo.u, r.u("poisto")), false);
+  // Desuperheater (tulistuksenpoisto): the hot gas td is the compressor discharge, tdj the gas leaving the
+  // desuperheater. The refrigerant cannot cool below the condensing dew point (it starts to condense there) nor
+  // below the water entering the desuperheater, so the share of the possible cooling it gets is
+  // dsEff = (td − tdj) / (td − max(Tc, water in)). A clean counterflow plate desuperheater with its water flowing
+  // takes most of it (SWEP: 85 → 45 °C); scale, magnetite or sludge, or a stopped water flow, leave the gas hot
+  // (forum C28: Lämpöässä desuperheater blocked, top of the tank only follows the bottom).
+  let dsShare = NaN;
+  if (ctx.ds && !tdEst && r.has("tdj")) {
+    const Tj = r.v("tdj"), win = r.has("tvi") ? r.v("tvi") : -Infinity, floor = Math.max(tc, win), span = T2 - floor;
+    if (span > 5) put("dsEff", (T2 - Tj) / span, hyp(r.u("td"), r.u("tdj"), win > tc ? r.u("tvi") : hi.u) / span, hi.est && !(win > tc));
+    // heat given in the desuperheater as a share of all heat (gas below the dew point: counted down to it only)
+    const hj = Tj > tc ? th.hVap(p2, Tj) : th.hVapP(p2);
+    if (fin(h2) && fin(hj) && h2 > h3) dsShare = Math.min(0.5, Math.max(0, (h2 - hj) / (h2 - h3)));
+  }
   if (r.has("lin") && !sucEst) put("sucMinusBrine", T1 - r.v("lin"), hyp(r.u("imu"), r.u("lin")), false);
   put("pr", p2 / p1, 0, lo.est || hi.est);
   put("dshRef", dshRef, 0, lo.est || hi.est);
@@ -217,13 +233,19 @@ export function analyseCycle(th, m, ctx) {
   if (fin(h2) && h2 > h1) put("copCycle", (h2 - h3) / (h2 - h1), 0, lo.est || hi.est || tdEst);
   const el = electricPower(m);
   put("pEl", el.P, 0, el.est);
+  // with a desuperheater the heating circuit gets only the condenser's heat: the rest goes to hot water. Its share
+  // comes from the hot gas before and after the desuperheater; without it the COP and the energy balance are left
+  // out rather than shown too low (a healthy unit would look like a weak compressor)
+  let qTot = NaN;
   if (fin(f.dtw) && r.has("virtaus")) {
     const q = (r.v("virtaus") / 60) * CP_WATER * (r.v("meno") - r.v("paluu")); // measured ΔT, not the speed-scaled one
     put("q", q, 0, false);
-    if (el.P > 0) {
-      put("cop", q / el.P, 0, el.est);
+    qTot = !ctx.ds ? q : fin(dsShare) ? q / (1 - dsShare) : NaN;
+    if (ctx.ds && fin(qTot)) put("qDs", qTot - q, 0, true);
+    if (el.P > 0 && fin(qTot)) {
+      put("cop", qTot / el.P, 0, el.est || !!ctx.ds);
       // COP against the expected one, on the scale of the supply–source Carnot COP (healthy about 0.4–0.6)
-      put("eta", (q / el.P / (carnot * copFac)) * COP_FACTOR.fluid, 0, el.est || (!fluid && (lo.est || hi.est)));
+      put("eta", (qTot / el.P / (carnot * copFac)) * COP_FACTOR.fluid, 0, el.est || !!ctx.ds || (!fluid && (lo.est || hi.est)));
     }
   }
 
@@ -232,7 +254,7 @@ export function analyseCycle(th, m, ctx) {
   if (fin(f.dtb) && r.has("lvirtaus")) {
     const qe = (r.v("lvirtaus") / 60) * RHO_BRINE * CP_BRINE * (r.v("lin") - r.v("lout"));
     put("qEvap", qe, 0, false);
-    if (fin(f.q) && el.P > 0) put("ebal", (f.q - qe - 0.9 * el.P) / f.q, 0, el.est);
+    if (fin(qTot) && el.P > 0) put("ebal", (qTot - qe - 0.9 * el.P) / qTot, 0, el.est);
   }
 
   const pts = [
@@ -242,7 +264,7 @@ export function analyseCycle(th, m, ctx) {
     { n: 4, h: h3, p: p1, T: T4, field: "hoyr", est: lo.est },
   ];
   const copBasis = { fluid, hi: cHi, lo: cLo, fac: copFac };
-  return { th, p1, p2, t0, t0M, T4, tc, tcB, tcM, lo, hi, pts, f, u, est, T2pred, copBasis };
+  return { th, p1, p2, t0, t0M, T4, tc, tcB, tcM, lo, hi, pts, f, u, est, T2pred, copBasis, dsShare };
 }
 
 /** Expected healthy cycle in the same conditions (approach values, SH 5 K, SC 3 K, compression 65 %).
