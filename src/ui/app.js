@@ -1,7 +1,7 @@
 /* ThermaSense user interface: Analysis (log p-h with tappable measuring points), symptom-first
  * troubleshooting and About. State is kept in localStorage on this device only. */
 import { loadRefrigerants, REFRIGERANTS } from "../core/thermo.js";
-import { analyse, CAUSES, RULES, limitOf, unitTraits } from "../core/diagnose.js";
+import { analyse, CAUSES, RULES, limitOf, unitTraits, compTraits } from "../core/diagnose.js";
 import { FIELDS, GROUPS, DEFAULT_REF, TYPES, DS_TYPES, fieldsFor } from "../data/fields.js";
 import { EXAMPLES } from "../data/examples.js";
 import { SYMPTOMS, NODES, nextNode, symptomsFor } from "../data/symptoms.js";
@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.7.1";
+export const VERSION = "0.8.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -20,15 +20,15 @@ let REF = null;
 /* ex: the loaded example's id, or "s:<id>" for a saved measurement; "" once a value is changed.
  * saved: measurements saved on this device; cmp: the id of the saved one drawn for comparison.
  * ds: desuperheater "" (none) | "ds" (desuperheater) | "hot" (superheat pump); valve: "" (not known) | "txv" | "eev" */
-const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto", ds: "", valve: "", saved: [], cmp: "" };
+const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto", ds: "", valve: "", comp: "", saved: [], cmp: "" };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme, ds: st.ds, valve: st.valve, saved: st.saved, cmp: st.cmp })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme, ds: st.ds, valve: st.valve, comp: st.comp, saved: st.saved, cmp: st.cmp })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme", "ds", "valve", "cmp"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme", "ds", "valve", "comp", "cmp"]) if (typeof s[k] === "string") st[k] = s[k];
       if (Array.isArray(s.saved)) st.saved = s.saved.map(cleanCase).filter(Boolean);
       if (s.m && typeof s.m === "object") st.m = s.m;
       if (s.fam && typeof s.fam === "object") st.fam = s.fam;
@@ -44,6 +44,7 @@ function loadExample(id) {
   st.m = JSON.parse(JSON.stringify(ex.m));
   st.ds = ex.ds || "";
   st.valve = ex.valve || "";
+  st.comp = ex.comp || "";
   st.lo = ex.m.lp ? "a" : "pipe";
   st.hi = ex.m.hp ? "a" : ex.m.lauh ? "pipe" : st.hi === "pipe" ? "t" : st.hi;
   st.sel = null;
@@ -60,26 +61,26 @@ function cleanCase(x) {
   }
   const str = (v, d) => (typeof v === "string" ? v.slice(0, 80) : d);
   return { id: str(x.id, Date.now().toString(36)), name: str(x.name, ""), at: str(x.at, ""), type: x.type, ref: str(x.ref, DEFAULT_REF[x.type]),
-    lo: str(x.lo, "pipe"), hi: str(x.hi, "t"), ds: ["ds", "hot"].includes(x.ds) ? x.ds : "", valve: ["txv", "eev"].includes(x.valve) ? x.valve : "", m };
+    lo: str(x.lo, "pipe"), hi: str(x.hi, "t"), ds: ["ds", "hot"].includes(x.ds) ? x.ds : "", valve: ["txv", "eev"].includes(x.valve) ? x.valve : "", comp: ["inv", "onoff"].includes(x.comp) ? x.comp : "", m };
 }
-const caseOf = (name = "") => ({ name, at: new Date().toISOString(), type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: JSON.parse(JSON.stringify(st.m)) });
+const caseOf = (name = "") => ({ name, at: new Date().toISOString(), type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, comp: st.comp, m: JSON.parse(JSON.stringify(st.m)) });
 /** Put a measurement into the inputs; returns what was there so that it can be undone. */
 function applyCase(c, ex = "") {
-  const was = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: st.m, ex: st.ex };
-  Object.assign(st, { type: c.type, ref: REF && REF[c.ref] ? c.ref : DEFAULT_REF[c.type], lo: c.lo, hi: c.hi, ds: c.ds || "", valve: c.valve || "", m: JSON.parse(JSON.stringify(c.m)), ex, sel: null });
+  const was = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, comp: st.comp, m: st.m, ex: st.ex };
+  Object.assign(st, { type: c.type, ref: REF && REF[c.ref] ? c.ref : DEFAULT_REF[c.type], lo: c.lo, hi: c.hi, ds: c.ds || "", valve: c.valve || "", comp: c.comp || "", m: JSON.parse(JSON.stringify(c.m)), ex, sel: null });
   return was;
 }
 /** The core's input and context for another measurement (a saved one), read the same way as the current one. */
 function withCase(c, fn) {
-  const keep = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: st.m };
-  Object.assign(st, { type: c.type, ref: c.ref, lo: c.lo, hi: c.hi, ds: c.ds || "", valve: c.valve || "", m: c.m });
+  const keep = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, comp: st.comp, m: st.m };
+  Object.assign(st, { type: c.type, ref: c.ref, lo: c.lo, hi: c.hi, ds: c.ds || "", valve: c.valve || "", comp: c.comp || "", m: c.m });
   try { return fn(); } finally { Object.assign(st, keep); }
 }
 const coreInputFor = (c) => withCase(c, coreInput);
 /* A share link carries the measurement in ?d= as base64url JSON; values as [value, source]. */
 function shareLink() {
   const m = Object.fromEntries(Object.entries(st.m).filter(([, x]) => hasVal(x)).map(([k, x]) => [k, [x.v, x.src]]));
-  const json = JSON.stringify({ v: 1, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m });
+  const json = JSON.stringify({ v: 1, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, comp: st.comp, m });
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return `${location.origin}${location.pathname}?d=${b64}#analysis`;
 }
@@ -150,11 +151,11 @@ async function copyLink() {
 /** Measurements for the core: only fields of this unit type, pressures to bar(a). */
 const phases = () => (st.m.vaiheet?.v === 1 ? 1 : st.m.vaiheet?.v === 3 ? 3 : st.type === "ILP" ? 1 : 3);
 /** Fields shown for this unit type and number of phases. */
-const shownFields = () => fieldsFor(st.type, !!dsOn()).filter((f) => !f.ph || f.ph === phases());
+const shownFields = () => fieldsFor(st.type, !!dsOn()).filter((f) => (!f.ph || f.ph === phases()) && !(f.id === "taaj" && st.comp === "onoff"));
 /** The desuperheater choice where the unit type can have one. */
 const dsOn = () => (DS_TYPES.includes(st.type) ? st.ds : "");
 /** Context of the core analysis: unit type, desuperheater and the traits of the unit choices. */
-const ctxOf = () => ({ type: st.type, ds: dsOn(), traits: unitTraits({ ds: dsOn(), valve: st.valve }) });
+const ctxOf = () => ({ type: st.type, ds: dsOn(), comp: st.comp, traits: unitTraits({ ds: dsOn(), valve: st.valve }) });
 /* Pressures are entered as bar(a), bar(g) or as the saturation temperature the unit's display computes from
  * its transmitter. That temperature goes to pressure by the refrigerant: LP at the dew point (as superheat is
  * computed), HP at the middle of the glide (a display may use either the dew or the bubble point; for
@@ -250,6 +251,8 @@ const stat = (k, x, f = {}) => {
   }
   const lim = LIM[k];
   if (!lim || !Number.isFinite(x)) return "";
+  // an inverter without its speed may be modulating down: a small ΔT is not marked (diagnose.js dtw_low)
+  if (["dtw", "dtb", "dti"].includes(k) && x < lim[0]) { const tr = compTraits(ctxOf(), coreInput()); if (tr.inv && tr.noHz) return "ok"; }
   return x < lim[2] || x > lim[3] ? "bad" : x < lim[0] || x > lim[1] ? "warn" : "ok";
 };
 
@@ -589,10 +592,10 @@ function renderFields() {
   }
   $("fieldGrid").innerHTML = h;
 }
-/** Unit choices above the refrigerant circuit: desuperheater (water units) and expansion valve type. */
+/** Unit choices above the refrigerant circuit: desuperheater (water units), expansion valve and compressor type. */
 function unitChoices() {
   const seg = (key, opts, cur) => `<div class="lbl phsel"><span class="tipd" data-tip="${esc(t("unit." + key + "Tip"))}">${esc(t("unit." + key))}</span><div class="seg" role="group">${opts.map((o) => `<button type="button" data-${key}="${o || "none"}" aria-pressed="${cur === o}" class="${cur === o ? "on" : ""}" data-tip="${esc(t("unit." + key + "_" + (o || "none") + "Tip"))}">${esc(t("unit." + key + "_" + (o || "none")))}</button>`).join("")}</div></div>`;
-  return (DS_TYPES.includes(st.type) ? seg("ds", ["", "ds", "hot"], st.ds) : "") + seg("valve", ["", "txv", "eev"], st.valve);
+  return (DS_TYPES.includes(st.type) ? seg("ds", ["", "ds", "hot"], st.ds) : "") + seg("valve", ["", "txv", "eev"], st.valve) + seg("comp", ["", "inv", "onoff"], st.comp);
 }
 function renderDerived() {
   for (const side of ["lo", "hi"]) {
@@ -794,7 +797,7 @@ function bind() {
     if (d.ph === "clear") { phSel = null; phLock = false; phShow(); return; }
     if (b.id === "bigBtn") { setBig(!big); return; }
     if (d.fam) { st.fam = { ...famOf(), [d.fam]: !famOf()[d.fam] }; save(); renderAnalysis(); return; }
-    if (d.ds || d.valve) { const k = d.ds ? "ds" : "valve"; st[k] = d[k] === "none" ? "" : d[k]; st.ex = ""; save(); renderSetup(); renderFields(); renderAnalysis(); return; }
+    if (d.ds || d.valve || d.comp) { const k = d.ds ? "ds" : d.valve ? "valve" : "comp"; st[k] = d[k] === "none" ? "" : d[k]; st.ex = ""; save(); renderSetup(); renderFields(); renderAnalysis(); return; }
     if (d.phases) { st.m.vaiheet = { v: +d.phases, src: "own" }; save(); renderFields(); renderAnalysis(); return; }
     if (d.cop) { copOpen = copOpen === d.cop ? null : d.cop; if (R?.cyc) renderFigs(R.cyc); return; }
     if (d.type) {

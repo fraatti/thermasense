@@ -63,13 +63,15 @@ export const RULES = [
   { id: "sc_low", f: "sc", dir: "below", lim: 2, src: "vianhaku 2" },
   { id: "sc_high", f: "sc", dir: "above", lim: 10, src: "vianhaku 2" },
   { id: "dtw_high", f: "dtw", dir: "above", lim: 10, src: "S2, S2b, S12" },
-  { id: "dtw_low", f: "dtw", dir: "below", lim: 3, src: "vianhaku 3.2" },
+  // a small ΔT is a fault only when the output is known to be full: an inverter without its speed may just be
+  // modulating down (tests/forum/invertteri.md), so the low edges are left out for it
+  { id: "dtw_low", f: "dtw", dir: "below", lim: (f, tr = {}) => (tr.inv && !Number.isFinite(f.hz) ? NaN : 3), src: "vianhaku 3.2" },
   { id: "dtb_high", f: "dtb", dir: "above", lim: 5, src: "S4" },
-  { id: "dtb_low", f: "dtb", dir: "below", lim: 1.5, src: "S4" },
+  { id: "dtb_low", f: "dtb", dir: "below", lim: (f, tr = {}) => (tr.inv && !Number.isFinite(f.hz) ? NaN : 1.5), src: "S4" },
   // air units: a weak fan or a blocked filter makes the indoor air ΔT large (supply air far above the room);
   // omat mittaukset 9
   { id: "dti_high", f: "dti", dir: "above", lim: 32, src: "omat mittaukset 9" },
-  { id: "dti_low", f: "dti", dir: "below", lim: 12, src: "omat mittaukset 9" },
+  { id: "dti_low", f: "dti", dir: "below", lim: (f, tr = {}) => (tr.inv && !Number.isFinite(f.hz) ? NaN : 12), src: "omat mittaukset 9" },
   // exhaust air heat pump: the room air cools about 22 K in the evaporator (Shirani et al. 2021 field data: 18.5 →
   // −3.4 °C while running). A small air flow (blocked filter, fan, air flow set too low) cools it more, a weak
   // refrigerant side less
@@ -86,9 +88,10 @@ export const RULES = [
   { id: "appr_cond_high", f: "apprCond", dir: "above", lim: 6, src: "vianhaku 3.1" },
   { id: "appr_evap_high", f: "apprEvap", dir: "above", lim: 8, src: "vianhaku 3.1" },
   // air evaporator: the expected approach at the compressor speed + 4 K (14 K at 60 Hz or with no speed, 11 K at
-  // 30 Hz, 16 K at 90 Hz). Healthy on/off units run 11–14 K at full load, and frost adds 5–8 K before a defrost,
-  // so a reading just before a defrost is not a fault by itself (tests/forum/approach-air.md)
-  { id: "appr_air_high", f: "apprAir", dir: "above", lim: (f) => airApproach(f.hz).a + 4, src: "approach-air.md: Xu 2026, ACHR, OEM" },
+  // 30 Hz, 16 K at 90 Hz). Healthy on/off units run 11–14 K at full load (limit 16 K when the unit is set to
+  // on/off), and frost adds 5–8 K before a defrost, so a reading just before a defrost is not a fault by itself
+  // (tests/forum/approach-air.md, invertteri.md)
+  { id: "appr_air_high", f: "apprAir", dir: "above", lim: (f, tr = {}) => airApproach(f.hz, !!tr.onoff).a + 4, src: "approach-air.md: Xu 2026, ACHR, OEM" },
   { id: "appr_exh_high", f: "apprExh", dir: "above", lim: 10, src: "vianhaku 3.1 (lamellihöyrystin)" },
   { id: "appr_exhin_high", f: "apprExhIn", dir: "above", lim: 34, src: "Shirani 2021 + vianhaku 3.1" },
 ];
@@ -238,7 +241,10 @@ const match = (q, p) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2];
 /** A unit with an electronic expansion valve holds the superheat at its setpoint, so an undercharge shows in the
  *  subcooling and the discharge, not in the superheat (research notes 2). */
 function withTraits(id, fault, traits, type) {
-  if (traits.eev && id === "undercharge") return { ...fault, fp: { ...fault.fp, sh: 0, sucMinusBrine: 0 } };
+  if (traits.eev && id === "undercharge") fault = { ...fault, fp: { ...fault.fp, sh: 0, sucMinusBrine: 0 } };
+  // an inverter raises its speed to hold the output when the charge runs low (Boahen et al. 2023; Bellanco et al.
+  // 2022), so without the speed the ΔTs stay normal; with the speed the scaled ΔT falls as the speed rises
+  if (traits.inv && traits.noHz && id === "undercharge") fault = { ...fault, fp: { ...fault.fp, dtw: 0, dtb: 0, dti: 0 } };
   // ground source units: a hot gas far above the supply with the water flow fine is above all a worn compressor
   // (forum S1, S14: in brazed circuits a lack of refrigerant is rare). Tested with the simulator (tests/sim): the
   // compressor rises from 31 to 36 % top-1 without pressures (display readings: top-3 8 → 17 %); undercharge loses
@@ -290,6 +296,16 @@ export function unitTraits({ ds = "", valve = "" } = {}) {
   return t;
 }
 
+/** Traits of the compressor (tests/forum/invertteri.md): ctx.comp "onoff" or "inv", and a frequency reading
+ *  marks an inverter unless the unit was set to on/off. Not knowing gives neither. */
+export function compTraits(ctx, m) {
+  const t = { ...(ctx.traits || {}) };
+  if (ctx.comp === "onoff") t.onoff = true;
+  else if (ctx.comp === "inv" || (m.taaj && fin(m.taaj.v))) t.inv = true;
+  if (t.inv && !(m.taaj && fin(m.taaj.v))) t.noHz = true;
+  return t;
+}
+
 /** Complete analysis: cycle, plausibility, observations and every fault hypothesis ranked. */
 export function analyse(th, mIn, ctx) {
   const m = { ...mIn };
@@ -303,10 +319,10 @@ export function analyse(th, mIn, ctx) {
   const ghost = expectedCycle(th, m2, ctx) || expectedCycle(th, m, ctx);
   const res = { cyc, cyc0, checks, suspects, ghost, fired: [], causes: [], healthy: false, obs: {} };
   // without a cycle the temperature differences and the hot gas reading are still judged
-  const base = cycF || { ...directFeatures(m2), est: {} };
+  const base = cycF || { ...directFeatures(m2, ctx), est: {} };
   const f = { ...base.f }, u = { ...base.u }, est = { ...(base.est || {}) };
   if (m2.td && fin(m2.td.v)) { f.td = m2.td.v; u.td = 0.7; est.td = false; }
-  const traits = ctx.traits || {};
+  const traits = compTraits(ctx, m2);
   const obs = observe(f, u, est, traits), list = Object.values(obs);
   res.obs = obs;
   res.fired = list.filter((o) => o.state !== 1).map((o) => {

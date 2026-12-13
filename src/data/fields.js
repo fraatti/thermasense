@@ -30,7 +30,7 @@ export const FIELDS = [
   { id: "jannite", g: "E", unit: "V" },
   { id: "virtaus", g: "E", unit: "l/min", types: ["MLP", "VILP", "PILP"] },
   { id: "lvirtaus", g: "E", unit: "l/min", types: ["MLP"] },
-  { id: "taaj", g: "E", unit: "Hz", types: ["VILP", "ILP", "PILP"] },
+  { id: "taaj", g: "E", unit: "Hz" },
   { id: "hp", g: "R", unit: "bar" },
   { id: "lp", g: "R", unit: "bar" },
 ];

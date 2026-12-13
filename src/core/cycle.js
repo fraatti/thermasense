@@ -7,7 +7,7 @@
  *
  * Inputs: m = { field: { v: number, src: "sensor" | "own" } } with temperatures in °C, pressures in bar
  * absolute, power in kW, flow in l/min. ctx = { type: "MLP" | "VILP" | "ILP" | "PILP", mode: "heat" | "dhw",
- * ds: "" | "ds" | "hot" } (ds: a desuperheater heats hot water from the hot gas before the condenser; "hot" is a
+ * ds: "" | "ds" | "hot", comp: "" | "inv" | "onoff" } (ds: a desuperheater heats hot water from the hot gas before the condenser; "hot" is a
  * superheat pump such as Lämpöässä or Oilon, built for a hot discharge).
  * Every derived value carries an uncertainty u in K and the flag est when it rests on an estimate.
  */
@@ -25,6 +25,9 @@ export const APPROACH = {
   // ilmahöyrystin: Te ≈ ulkoilma − 10 K suunnittelunopeudella (60 Hz), kasvaa kierrosten mukana (airApproach).
   // Ilman taajuutta 5…15 K, taajuuden kanssa ±3 K. Lähteet: tests/forum/approach-air.md
   evapAir: 10, evapAirU: 5, evapAirHzU: 3,
+  // on/off-kone käy aina täydellä teholla, jolle kennot ja virtaukset on mitoitettu: huoltoalan arvo 11…14 K
+  // (ACHR News, HVAC School; M08 13,9 K). Lähteet: tests/forum/invertteri.md
+  evapAirOnOff: 12, evapAirOnOffU: 3,
   // ILP sisäyksikkö lämmityksellä: Tc ≈ huoneilma + 20 K täydellä teholla (HVAC School 30–40 °F eli 17–22 K,
   // suomalaiset huoltoarvot sisäkenno 40–43 °C 20 °C:n huoneessa). Pienellä taajuudella ero pienenee samoin kuin
   // ulkokennolla (roomApproach). Puhallusilmasta arvio on tarkempi: Tc ≈ puhallus + 3…10 K (ilmalauhduttimen
@@ -52,7 +55,8 @@ const fin = Number.isFinite;
  *  barely follows the load, so the approach grows with the compressor speed: about 10 K at the design speed
  *  (60 Hz), 7 K at 30 Hz and 12 K at 90 Hz, ∝ √(hz/60) (Xu et al. 2026 tests at 30–90 Hz; Arotherm 5 K at low
  *  speed; US on/off units 11–14 K at full load). Without the speed: 10 ± 5 K. See tests/forum/approach-air.md. */
-export function airApproach(hz) {
+export function airApproach(hz, onoff = false) {
+  if (onoff) return { a: APPROACH.evapAirOnOff, u: APPROACH.evapAirOnOffU };
   if (!fin(hz)) return { a: APPROACH.evapAir, u: APPROACH.evapAirU };
   return { a: APPROACH.evapAir * Math.sqrt(Math.min(120, Math.max(20, hz)) / 60), u: APPROACH.evapAirHzU };
 }
@@ -62,6 +66,10 @@ export function roomApproach(hz) {
   if (!fin(hz)) return { a: APPROACH.condRoom, u: APPROACH.condRoomU };
   return { a: APPROACH.condRoom * Math.sqrt(Math.min(120, Math.max(20, hz)) / 60), u: APPROACH.condRoomU };
 }
+/** Compressor speed used for the expectations, Hz, or NaN. An on/off compressor has no speed to scale with: it
+ *  always runs at the full load its coils and flows were sized for, so a frequency entered for it (50 Hz grid)
+ *  is ignored. See tests/forum/invertteri.md. */
+export const speedOf = (r, ctx = {}) => (ctx.comp === "onoff" || !r.has("taaj") ? NaN : r.v("taaj"));
 const hyp = (...a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0));
 
 export function reader(m) {
@@ -79,7 +87,7 @@ function highSide(th, r, ctx) {
   if (ctx.type === "ILP") {
     // the air leaving the coil is closer to the condensing temperature than the room air entering it
     if (r.has("puhallus")) return { p: th.pMid(r.v("puhallus") + APPROACH.condAir), how: "puhallus", u: APPROACH.condAirU, a: APPROACH.condAir, est: true };
-    if (r.has("huone")) { const ap = roomApproach(r.v("taaj")); return { p: th.pMid(r.v("huone") + ap.a), how: "huone", u: ap.u, a: ap.a, est: true }; }
+    if (r.has("huone")) { const ap = roomApproach(speedOf(r, ctx)); return { p: th.pMid(r.v("huone") + ap.a), how: "huone", u: ap.u, a: ap.a, est: true }; }
   }
   return null;
 }
@@ -95,7 +103,7 @@ function lowSide(th, r, ctx, h3) {
     return null;
   }
   if (ctx.type !== "MLP" && r.has("ulko")) {
-    const ap = airApproach(r.v("taaj"));
+    const ap = airApproach(speedOf(r, ctx), ctx.comp === "onoff");
     return { p: th.pDew(r.v("ulko") - ap.a), how: "ulko", u: ap.u, a: ap.a, est: true };
   }
   return null;
@@ -136,15 +144,20 @@ export function electricPower(m) {
 
 /** Temperature differences that need no refrigerant state: heating, brine and indoor air ΔT.
  *  Used by the cycle and on their own when the cycle cannot be placed. */
-export function directFeatures(m) {
+export function directFeatures(m, ctx = {}) {
   const r = reader(m), f = {}, u = {};
   // An inverter unit's output follows the compressor speed while the water, brine and air flows stay, so the
   // ΔTs are scaled to the design speed (60 Hz): a small ΔT at low speed is modulation, not a fault, and a
-  // normal-looking ΔT at high speed is too little output. hz is kept for the explanation.
-  const hz = r.has("taaj") ? Math.min(120, Math.max(20, r.v("taaj"))) : NaN, scale = fin(hz) ? 60 / hz : 1;
+  // normal-looking ΔT at high speed is too little output. hz is kept for the explanation. Some units also
+  // modulate their pumps (NIBE auto, iDM, Daikin target ΔT) and keep the ΔT near its setpoint instead, so half
+  // of the correction is added to the uncertainty (tests/forum/invertteri.md). An on/off unit is not scaled.
+  const hz0 = speedOf(r, ctx), hz = fin(hz0) ? Math.min(120, Math.max(20, hz0)) : NaN, scale = fin(hz) ? 60 / hz : 1;
   if (fin(hz)) f.hz = hz;
   for (const [k, a, b] of [["dtw", "meno", "paluu"], ["dtb", "lin", "lout"], ["dti", "puhallus", "huone"]]) {
-    if (r.has(a) && r.has(b)) { f[k] = (r.v(a) - r.v(b)) * scale; u[k] = hyp(r.u(a), r.u(b)) * scale; }
+    if (r.has(a) && r.has(b)) {
+      const d = r.v(a) - r.v(b);
+      f[k] = d * scale; u[k] = hyp(hyp(r.u(a), r.u(b)) * scale, 0.5 * Math.abs(d * scale - d));
+    }
   }
   // the exhaust air evaporator cools its small air flow close to the evaporating temperature at any speed
   // (effectiveness about 0.8), so its ΔT barely follows the compressor speed and is not scaled
@@ -190,7 +203,7 @@ export function analyseCycle(th, m, ctx) {
   if (!liqEst) put("sc", tcB - T3, hyp(hi.u, r.u("neste")), hi.est);
   if (!tdEst) put("dsh", T2 - tc, hyp(hi.u, r.u("td")), hi.est);
   if (!tdEst && !sucEst && fin(T2pred)) put("tdRes", T2 - T2pred, hyp(hi.u, lo.u, r.u("td"), 4), hi.est || lo.est);
-  const d = directFeatures(m);
+  const d = directFeatures(m, ctx);
   for (const k of Object.keys(d.f)) put(k, d.f[k], d.u[k], false);
   // approaches are only meaningful when the refrigerant side was measured, not estimated from the water
   if (!hi.est && r.has("meno")) put("apprCond", tcM - r.v("meno"), hyp(hi.u, r.u("meno")), false);
@@ -274,13 +287,13 @@ export function expectedCycle(th, m, ctx) {
   let tcM;
   if (r.has("paluu")) tcM = r.v("paluu") + 7 + APPROACH.condSupply; // design heating ΔT about 7 K
   else if (r.has("meno")) tcM = r.v("meno") + APPROACH.condSupply;
-  else if (r.has("huone")) tcM = r.v("huone") + roomApproach(r.v("taaj")).a;
+  else if (r.has("huone")) tcM = r.v("huone") + roomApproach(speedOf(r, ctx)).a;
   let tE;
   if (ctx.type === "MLP" && r.has("lin")) tE = r.v("lin") - 3 - APPROACH.evapBrine;
   else if (ctx.type === "MLP" && r.has("lout")) tE = r.v("lout") - APPROACH.evapBrine;
   else if (ctx.type === "PILP" && r.has("jate")) tE = r.v("jate") - APPROACH.evapExh;
   else if (ctx.type === "PILP" && r.has("poisto")) tE = r.v("poisto") - APPROACH.evapExhIn;
-  else if (ctx.type !== "PILP" && r.has("ulko")) tE = r.v("ulko") - airApproach(r.v("taaj")).a;
+  else if (ctx.type !== "PILP" && r.has("ulko")) tE = r.v("ulko") - airApproach(speedOf(r, ctx), ctx.comp === "onoff").a;
   if (!fin(tcM) || !fin(tE)) return null;
   const p2 = th.pMid(tcM), p1 = th.pDew(tE), t0 = th.tDew(p1);
   const T1 = t0 + APPROACH.sh, h1 = th.hVap(p1, T1), h2 = predictH2(th, p1, p2, T1);
