@@ -322,3 +322,37 @@ test("a cold hot gas asks for the suction gas or the brine ΔT when a starving a
   const s = analyse(TH.R407C, { meno: S(40), paluu: S(34), lin: S(3), lout: S(0), td: S(52), imu: S(-3) }, { type: "MLP", traits: {} });
   assert.equal(s.asks.length, 0);
 });
+
+/* Inverter vs on/off compressor (tests/forum/invertteri.md). */
+test("on/off compressor: no speed scaling, 12 K air approach, a 50 Hz entry is ignored", () => {
+  assert.deepEqual(airApproach(NaN, true), { a: 12, u: 3 });
+  const m = { meno: S(40), paluu: S(33), ulko: S(2), hoyr: S(-12), td: S(80), taaj: S(50) };
+  const on = analyse(TH.R410A, m, { type: "VILP", comp: "onoff" });
+  assert.equal(on.cyc.f.hz, undefined);
+  assert.ok(Math.abs(on.cyc.f.dtw - 7) < 1e-9); // not scaled × 60/50
+  // the approach of a healthy on/off unit at full load (about 14 K here) is no fault for it
+  assert.ok(!on.fired.some((x) => x.id === "appr_air_high"));
+  // the same 50 Hz taken as an inverter would scale the ΔT and lower the approach limit
+  const inv = analyse(TH.R410A, m, { type: "VILP" });
+  assert.equal(inv.cyc.f.hz, 50);
+  assert.ok(Math.abs(inv.cyc.f.dtw - 8.4) < 1e-9);
+});
+
+test("inverter without its speed: a small ΔT is not a fault, an undercharge does not need a small ΔT", () => {
+  const m = { meno: S(32), paluu: S(30), lin: S(3), lout: S(1.5), td: S(70), imu: S(2), neste: S(31) };
+  const unknown = analyse(TH.R407C, m, { type: "MLP" });
+  assert.ok(unknown.fired.some((x) => x.id === "dtw_low"));
+  const inv = analyse(TH.R407C, m, { type: "MLP", comp: "inv" });
+  assert.ok(!inv.fired.some((x) => x.id === "dtw_low" || x.id === "dtb_low"));
+  // the frequency given makes it an inverter, and the low edge applies to the speed-scaled ΔT again
+  const hz = analyse(TH.R407C, { ...m, taaj: S(90) }, { type: "MLP" });
+  assert.equal(hz.cyc.f.hz, 90);
+  assert.ok(hz.fired.some((x) => x.id === "dtw_low"));
+});
+
+test("speed-scaled ΔTs carry half the correction as extra uncertainty (pumps that hold the ΔT)", () => {
+  const m = { meno: S(40), paluu: S(35), ulko: S(2), hoyr: S(-6), taaj: S(30) };
+  const r = analyseCycle(TH.R410A, m, { type: "VILP", mode: "heat" });
+  assert.ok(Math.abs(r.f.dtw - 10) < 1e-9);
+  assert.ok(r.u.dtw > 2.5 && r.u.dtw < 3.5);
+});
