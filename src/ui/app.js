@@ -20,15 +20,15 @@ let REF = null;
 /* ex: the loaded example's id, or "s:<id>" for a saved measurement; "" once a value is changed.
  * saved: measurements saved on this device; cmp: the id of the saved one drawn for comparison.
  * ds: desuperheater "" (none) | "ds" (desuperheater) | "hot" (superheat pump); valve: "" (not known) | "txv" | "eev" */
-const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto", saved: [], cmp: "", ds: "", valve: "" };
+const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto", ds: "", valve: "", saved: [], cmp: "" };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme, saved: st.saved, cmp: st.cmp, ds: st.ds, valve: st.valve })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme, ds: st.ds, valve: st.valve, saved: st.saved, cmp: st.cmp })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme", "cmp", "ds", "valve"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme", "ds", "valve", "cmp"]) if (typeof s[k] === "string") st[k] = s[k];
       if (Array.isArray(s.saved)) st.saved = s.saved.map(cleanCase).filter(Boolean);
       if (s.m && typeof s.m === "object") st.m = s.m;
       if (s.fam && typeof s.fam === "object") st.fam = s.fam;
@@ -60,25 +60,26 @@ function cleanCase(x) {
   }
   const str = (v, d) => (typeof v === "string" ? v.slice(0, 80) : d);
   return { id: str(x.id, Date.now().toString(36)), name: str(x.name, ""), at: str(x.at, ""), type: x.type, ref: str(x.ref, DEFAULT_REF[x.type]),
-    lo: str(x.lo, "pipe"), hi: str(x.hi, "t"), m };
+    lo: str(x.lo, "pipe"), hi: str(x.hi, "t"), ds: ["ds", "hot"].includes(x.ds) ? x.ds : "", valve: ["txv", "eev"].includes(x.valve) ? x.valve : "", m };
 }
-const caseOf = (name = "") => ({ name, at: new Date().toISOString(), type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, m: JSON.parse(JSON.stringify(st.m)) });
+const caseOf = (name = "") => ({ name, at: new Date().toISOString(), type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: JSON.parse(JSON.stringify(st.m)) });
 /** Put a measurement into the inputs; returns what was there so that it can be undone. */
 function applyCase(c, ex = "") {
-  const was = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, m: st.m, ex: st.ex };
-  Object.assign(st, { type: c.type, ref: REF && REF[c.ref] ? c.ref : DEFAULT_REF[c.type], lo: c.lo, hi: c.hi, m: JSON.parse(JSON.stringify(c.m)), ex, sel: null });
+  const was = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: st.m, ex: st.ex };
+  Object.assign(st, { type: c.type, ref: REF && REF[c.ref] ? c.ref : DEFAULT_REF[c.type], lo: c.lo, hi: c.hi, ds: c.ds || "", valve: c.valve || "", m: JSON.parse(JSON.stringify(c.m)), ex, sel: null });
   return was;
 }
-/** The core's input for another measurement (a saved one), read the same way as the current one. */
-function coreInputFor(c) {
-  const keep = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, m: st.m };
-  Object.assign(st, { type: c.type, ref: c.ref, lo: c.lo, hi: c.hi, m: c.m });
-  try { return coreInput(); } finally { Object.assign(st, keep); }
+/** The core's input and context for another measurement (a saved one), read the same way as the current one. */
+function withCase(c, fn) {
+  const keep = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: st.m };
+  Object.assign(st, { type: c.type, ref: c.ref, lo: c.lo, hi: c.hi, ds: c.ds || "", valve: c.valve || "", m: c.m });
+  try { return fn(); } finally { Object.assign(st, keep); }
 }
+const coreInputFor = (c) => withCase(c, coreInput);
 /* A share link carries the measurement in ?d= as base64url JSON; values as [value, source]. */
 function shareLink() {
   const m = Object.fromEntries(Object.entries(st.m).filter(([, x]) => hasVal(x)).map(([k, x]) => [k, [x.v, x.src]]));
-  const json = JSON.stringify({ v: 1, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, m });
+  const json = JSON.stringify({ v: 1, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m });
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return `${location.origin}${location.pathname}?d=${b64}#analysis`;
 }
@@ -258,7 +259,7 @@ function renderAnalysis() {
   const c = R.cyc, svg = $("mainChart");
   // a saved measurement for comparison: drawn only when it is of the same unit type and refrigerant
   const cmpC = st.cmp ? st.saved.find((s) => s.id === st.cmp) : null, same = cmpC && cmpC.type === st.type && cmpC.ref === st.ref;
-  const RC = same ? analyse(th, coreInputFor(cmpC), ctxOf()) : null;
+  const RC = same ? withCase(cmpC, () => analyse(th, coreInput(), ctxOf())) : null;
   $("lgCmp").hidden = !RC?.cyc;
   $("lgCmpName").textContent = cmpC ? t("cmp.lg") + ": " + cmpC.name : "";
   if (!c) {
