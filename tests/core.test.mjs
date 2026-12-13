@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Thermo, REFRIGERANTS } from "../src/core/thermo.js";
 import { analyseCycle, airApproach, roomApproach } from "../src/core/cycle.js";
-import { analyse } from "../src/core/diagnose.js";
+import { analyse, unitTraits } from "../src/core/diagnose.js";
 import { checkPlausibility } from "../src/core/plausibility.js";
 import { EXAMPLES } from "../src/data/examples.js";
 
@@ -46,7 +46,7 @@ test("without pressures the cycle is estimated with about 3 K uncertainty", () =
 
 test("examples give the expected top cause", () => {
   for (const ex of EXAMPLES) {
-    const r = analyse(TH[ex.ref], ex.m, { type: ex.type, mode: "heat" });
+    const r = analyse(TH[ex.ref], ex.m, { type: ex.type, mode: "heat", ds: ex.ds || "", traits: unitTraits({ ds: ex.ds }) });
     const top = r.causes[0]?.id ?? "healthy";
     assert.equal(top, ex.expect, `${ex.type} ${ex.id}: ${JSON.stringify(r.causes.map((c) => [c.id, c.share.toFixed(2)]))}`);
   }
@@ -237,4 +237,58 @@ test("ILP condensing estimate: supply air first, room air scaled with the compre
   const roomOnly = analyseCycle(th, { huone: S(21), ulko: S(0), taaj: S(30) }, { type: "ILP", mode: "heat" });
   assert.equal(roomOnly.hi.how, "huone");
   assert.ok(Math.abs(roomOnly.tcM - 35.1) < 0.6);
+});
+
+/* Desuperheater (tulistuksenpoisto): superheat pumps run a hot discharge by design, part of the heat goes to hot
+ * water, and a fouled or blocked desuperheater leaves the hot gas hot (forum C28). */
+const DS_BASE = { meno: S(45), paluu: S(38), lin: S(3), lout: S(0), neste: S(41), imu: S(2), virtaus: S(20), virta1: S(4.5), virta2: S(4.5), virta3: S(4.5) };
+const dsRun = (m, ds) => analyse(TH.R407C, m, { type: "MLP", ds, traits: unitTraits({ ds }) });
+
+test("a healthy superheat pump is not a hot gas fault once the choice is made", () => {
+  const m = { ...DS_BASE, td: S(100) };
+  assert.ok(dsRun(m, "").fired.some((f) => f.id === "dsh_high"), "without the choice 100 °C is high");
+  const r = dsRun(m, "hot");
+  assert.ok(!r.fired.some((f) => f.id === "dsh_high"), JSON.stringify(r.fired));
+  assert.ok(r.healthy, JSON.stringify(r.causes.map((c) => c.id)));
+});
+
+test("desuperheater: the COP is left out without its share and corrected with it", () => {
+  const r0 = dsRun({ ...DS_BASE, td: S(100) }, "hot");
+  assert.ok(!Number.isFinite(r0.cyc.f.cop));
+  assert.ok(r0.checks.some((c) => c.id === "ds_heat_unknown"));
+  const r = dsRun({ ...DS_BASE, td: S(100), tdj: S(60), tvi: S(48) }, "hot");
+  assert.ok(r.cyc.f.dsEff > 0.7, String(r.cyc.f.dsEff));
+  assert.ok(r.cyc.f.qDs > 1 && r.cyc.f.qDs < 5, String(r.cyc.f.qDs));
+  assert.ok(Math.abs(r.cyc.f.cop - (r.cyc.f.q + r.cyc.f.qDs) / r.cyc.f.pEl) < 1e-9);
+  assert.ok(!r.checks.some((c) => c.id === "ds_heat_unknown"));
+});
+
+test("a fouled or blocked desuperheater is found, with or without the water temperature", () => {
+  for (const m of [{ ...DS_BASE, td: S(103), tdj: S(95), tvi: S(48) }, { ...DS_BASE, td: S(103), tdj: S(95) }]) {
+    const r = dsRun(m, "hot");
+    assert.equal(r.causes[0]?.id, "desuperheater_fouling", JSON.stringify(r.causes.map((c) => [c.id, c.share.toFixed(2)])));
+    assert.ok(r.fired.some((f) => f.id === "ds_eff_low"));
+  }
+  // the fault does not exist without a desuperheater
+  assert.ok(!dsRun({ ...DS_BASE, td: S(80), tdj: S(78) }, "").causes.some((c) => c.id === "desuperheater_fouling"));
+});
+
+test("condenser fouling is still found in a unit with a desuperheater", () => {
+  const r = dsRun({ ...DS_BASE, td: S(105), tdj: S(62), tvi: S(48), hp: S(TH.R407C.pMid(52)) }, "hot");
+  assert.equal(r.causes[0]?.id, "condenser_fouling", JSON.stringify(r.causes.map((c) => [c.id, c.share.toFixed(2)])));
+});
+
+test("desuperheater readings are checked: swapped, below the water, hot gas taken after it", () => {
+  const ids = (m) => dsRun(m, "hot").checks.map((c) => c.id);
+  assert.ok(ids({ ...DS_BASE, td: S(60), tdj: S(100) }).includes("ds_reversed"));
+  assert.ok(ids({ ...DS_BASE, td: S(100), tdj: S(30) }).includes("tdj_below_water"));
+  const r = dsRun({ ...DS_BASE, td: S(58) }, "hot");
+  assert.ok(r.checks.some((c) => c.id === "td_after_ds"));
+  assert.equal(r.causes[0]?.id, "sensor", JSON.stringify(r.causes.map((c) => [c.id, c.share.toFixed(2)])));
+});
+
+test("an electronic valve choice turns on the EEV undercharge fingerprint", () => {
+  assert.deepEqual(unitTraits({ valve: "eev" }), { eev: true });
+  assert.deepEqual(unitTraits({ ds: "ds" }), {});
+  assert.deepEqual(unitTraits({ ds: "hot", valve: "txv" }), { tdHot: true, txv: true });
 });
