@@ -14,12 +14,20 @@
 export const READ_U = { sensor: 0.7, own: 1.0 };
 /** Typical approaches, K, and their uncertainty (research notes 3.1). */
 export const APPROACH = {
-  condSupply: 3, condSupplyU: 3, // levylauhdutin: Tc ≈ menovesi + 2…5 K
-  evapBrine: 4, evapBrineU: 3, // liuoshöyrystin: Te ≈ liuos ulos − 2…5 K
+  // levylauhdutin: Tc (keskilämpötila) ≈ menovesi + 1…5 K. Käyntidata: Vitocal 300-G 2,3 K, Thermian
+  // säätöpöytäkirja 2,7 K; valmistajien ja oppikirjojen "Grädigkeit" 2…5 K. Lähteet: tests/forum/approach-hx.md
+  condSupply: 3, condSupplyU: 2,
+  // liuoshöyrystin: Te (kastepiste) ≈ liuos ulos − 1…7 K. Käyntidata: Vitocal 300-G (EEV, R410A) 2,2 K, Thermia
+  // (TXV, R407C) 7,6 K. Hajonta on suuri, joten ±3 K säilyy (approach-hx.md)
+  evapBrine: 4, evapBrineU: 3,
   // ilmahöyrystin: Te ≈ ulkoilma − 10 K suunnittelunopeudella (60 Hz), kasvaa kierrosten mukana (airApproach).
   // Ilman taajuutta 5…15 K, taajuuden kanssa ±3 K. Lähteet: tests/forum/approach-air.md
   evapAir: 10, evapAirU: 5, evapAirHzU: 3,
-  condRoom: 20, condRoomU: 5, // ILP sisäyksikkö: Tc ≈ huoneilma + 15…25 K
+  // ILP sisäyksikkö lämmityksellä: Tc ≈ huoneilma + 20 K täydellä teholla (HVAC School 30–40 °F eli 17–22 K,
+  // suomalaiset huoltoarvot sisäkenno 40–43 °C 20 °C:n huoneessa). Pienellä taajuudella ero pienenee samoin kuin
+  // ulkokennolla (roomApproach). Puhallusilmasta arvio on tarkempi: Tc ≈ puhallus + 3…10 K (ilmalauhduttimen
+  // "Grädigkeit" 5…10 K). Lähteet: tests/forum/approach-hx.md
+  condRoom: 20, condRoomU: 5, condAir: 6, condAirU: 4,
   // poistoilmahöyrystin (PILP): lähde on huoneilma noin +20 °C. Kenttämittauksessa (Shirani ym. 2021) poistoilma
   // 18,5 °C ja jäteilma käynnin aikana −3,4 °C, eli ilma jäähtyy noin 22 K. Höyrystyminen jäteilmasta oletuksena
   // kuten lamellihöyrystimissä yleensä (3…9 K), poistoilmasta jäähtyminen + sama ero.
@@ -46,6 +54,12 @@ export function airApproach(hz) {
   if (!fin(hz)) return { a: APPROACH.evapAir, u: APPROACH.evapAirU };
   return { a: APPROACH.evapAir * Math.sqrt(Math.min(120, Math.max(20, hz)) / 60), u: APPROACH.evapAirHzU };
 }
+/** ILP indoor coil when heating (condensing − room air), K: about 20 K at the design speed, scaled with the
+ *  compressor speed like the outdoor coil (the indoor fan does not follow the load either). See approach-hx.md. */
+export function roomApproach(hz) {
+  if (!fin(hz)) return { a: APPROACH.condRoom, u: APPROACH.condRoomU };
+  return { a: APPROACH.condRoom * Math.sqrt(Math.min(120, Math.max(20, hz)) / 60), u: APPROACH.condRoomU };
+}
 const hyp = (...a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0));
 
 export function reader(m) {
@@ -60,7 +74,11 @@ function highSide(th, r, ctx) {
   if (r.has("hp")) return { p: r.v("hp"), how: "hp", u: 0.5, est: false };
   if (r.has("lauh")) return { p: th.pMid(r.v("lauh")), how: "lauh", u: r.u("lauh"), est: false };
   if (r.has("meno")) return { p: th.pMid(r.v("meno") + APPROACH.condSupply), how: "meno", u: APPROACH.condSupplyU, est: true };
-  if (r.has("huone") && ctx.type === "ILP") return { p: th.pMid(r.v("huone") + APPROACH.condRoom), how: "huone", u: APPROACH.condRoomU, est: true };
+  if (ctx.type === "ILP") {
+    // the air leaving the coil is closer to the condensing temperature than the room air entering it
+    if (r.has("puhallus")) return { p: th.pMid(r.v("puhallus") + APPROACH.condAir), how: "puhallus", u: APPROACH.condAirU, a: APPROACH.condAir, est: true };
+    if (r.has("huone")) { const ap = roomApproach(r.v("taaj")); return { p: th.pMid(r.v("huone") + ap.a), how: "huone", u: ap.u, a: ap.a, est: true }; }
+  }
   return null;
 }
 
@@ -76,7 +94,7 @@ function lowSide(th, r, ctx, h3) {
   }
   if (ctx.type !== "MLP" && r.has("ulko")) {
     const ap = airApproach(r.v("taaj"));
-    return { p: th.pDew(r.v("ulko") - ap.a), how: "ulko", u: ap.u, est: true };
+    return { p: th.pDew(r.v("ulko") - ap.a), how: "ulko", u: ap.u, a: ap.a, est: true };
   }
   return null;
 }
@@ -234,7 +252,7 @@ export function expectedCycle(th, m, ctx) {
   let tcM;
   if (r.has("paluu")) tcM = r.v("paluu") + 7 + APPROACH.condSupply; // design heating ΔT about 7 K
   else if (r.has("meno")) tcM = r.v("meno") + APPROACH.condSupply;
-  else if (r.has("huone")) tcM = r.v("huone") + APPROACH.condRoom;
+  else if (r.has("huone")) tcM = r.v("huone") + roomApproach(r.v("taaj")).a;
   let tE;
   if (ctx.type === "MLP" && r.has("lin")) tE = r.v("lin") - 3 - APPROACH.evapBrine;
   else if (ctx.type === "MLP" && r.has("lout")) tE = r.v("lout") - APPROACH.evapBrine;

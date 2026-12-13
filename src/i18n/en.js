@@ -69,7 +69,7 @@ export default {
   pUnit: { dewBub: "dew point {d} °C · bubble point {b} °C" },
   kind: { label: "Measured as", pipeLo: "pipe surface °C", coil: "coil pipe °C", pipeHi: "pipe surface °C", t: "unit display °C", a: "pressure bar(a)", g: "pressure bar(g)" },
   derived: { te: "Evaporating Te", tc: "Condensing Tc", lp: "from the low pressure", hp: "from the high pressure", hoyr: "from the evaporator inlet tube (±{u} K)", lauh: "from the condenser middle (±{u} K)",
-    lout: "estimate: brine out − 4 K (±{u} K)", ulko: "estimate: outdoor air − 10 K (±{u} K)", jate: "estimate: air after evaporator − 6 K (±{u} K)", poisto: "estimate: exhaust air − 27 K (±{u} K)", meno: "estimate: supply water + 3 K (±{u} K)", huone: "estimate: room air + 20 K (±{u} K)", bar: "{p} bar(a)" },
+    lout: "estimate: brine out − 4 K (±{u} K)", ulko: "estimate: outdoor air − {a} K (±{u} K)", jate: "estimate: air after evaporator − 6 K (±{u} K)", poisto: "estimate: exhaust air − 27 K (±{u} K)", meno: "estimate: supply water + 3 K (±{u} K)", huone: "estimate: room air + {a} K (±{u} K)", puhallus: "estimate: supply air + {a} K (±{u} K)", bar: "{p} bar(a)" },
   diag: { likely: "Likely", probable: "Probable", possible: "Possible", healthy: "No deviations", healthyText: "The figures are in their usual range for these conditions.",
     healthyBadge: "Cycle as expected", candidates: "Candidates", quality: "Data quality", sensorsOk: "Sensors plausible", estNote: "based on an estimate", noData: "Enter measurements to start the analysis.",
     toSymptom: "Narrow down by symptom", shareNote: "The share is a relative likelihood, not certainty.", excluded: "Left out of the diagnosis: {fields}.",
@@ -160,7 +160,7 @@ export default {
     jate: ["The unit's display (e.g. NIBE BT21) or the duct after the unit, sensor in the middle of the air stream.", "Exhaust air cooling (usually about 15–26 K) and the evaporating estimate (air after evaporator − 3…9 K). Very cold air after the evaporator points to low air flow."],
    
     huone: ["Indoor unit intake grille.", "Condensing estimate and air side ΔT."],
-    puhallus: ["Middle of the outlet, probe in the air stream, not touching the louvres.", "Air side ΔT (15–25 K at full output)."],
+    puhallus: ["Middle of the outlet, probe in the air stream, not touching the louvres.", "Air side ΔT (15–25 K at full output) and the condensing estimate (supply air + 3…10 K)."],
     virta: ["Clamp meter jaws around one conductor, not the whole cable: the outgoing and returning currents cancel out. The unit's own supply cable, with the compressor running steadily for at least 15 min.", "Electric power P = U × I × 0.9 (assumed power factor), giving the COP."],
     virta1: ["On a three-phase unit measure each phase conductor L1, L2 and L3 separately, the clamp around one conductor at a time, during the same steady run.", "Electric power P = √3 × U × I × 0.9 with the mean phase current. Phase currents more than 10 % apart point to a winding, contactor, fuse or soft starter fault."],
     virta2: ["Phase conductor L2, the clamp around one conductor, same run as L1.", "Power and phase current unbalance."],

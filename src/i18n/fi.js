@@ -69,7 +69,7 @@ export default {
   pUnit: { dewBub: "kastepiste {d} °C · kuplapiste {b} °C" },
   kind: { label: "Mittaustapa", pipeLo: "putken pinta °C", coil: "kennon putki °C", pipeHi: "putken pinta °C", t: "koneen näyttämä °C", a: "paine bar(a)", g: "paine bar(g)" },
   derived: { te: "Höyrystyminen Te", tc: "Lauhtuminen Tc", lp: "matalapaineesta", hp: "korkeapaineesta", hoyr: "höyrystimen tuloputkesta (±{u} K)", lauh: "lauhduttimen keskikohdasta (±{u} K)",
-    lout: "arvio: liuos ulos − 4 K (±{u} K)", ulko: "arvio: ulkoilma − 10 K (±{u} K)", jate: "arvio: jäteilma − 6 K (±{u} K)", poisto: "arvio: poistoilma − 27 K (±{u} K)", meno: "arvio: menovesi + 3 K (±{u} K)", huone: "arvio: huoneilma + 20 K (±{u} K)", bar: "{p} bar(a)" },
+    lout: "arvio: liuos ulos − 4 K (±{u} K)", ulko: "arvio: ulkoilma − {a} K (±{u} K)", jate: "arvio: jäteilma − 6 K (±{u} K)", poisto: "arvio: poistoilma − 27 K (±{u} K)", meno: "arvio: menovesi + 3 K (±{u} K)", huone: "arvio: huoneilma + {a} K (±{u} K)", puhallus: "arvio: puhallusilma + {a} K (±{u} K)", bar: "{p} bar(a)" },
   diag: { likely: "Todennäköinen", probable: "Todennäköinen", possible: "Mahdollinen", healthy: "Ei poikkeamia", healthyText: "Tunnusluvut ovat tavanomaisella alueella näissä oloissa.",
     healthyBadge: "Kierto vastaa odotettua", candidates: "Ehdokkaat", quality: "Tietojen laatu", sensorsOk: "Anturit uskottavia", estNote: "arvioon perustuva", noData: "Syötä mittauksia, niin analyysi alkaa.",
     toSymptom: "Tarkenna oirehaulla", shareNote: "Osuus kertoo suhteellisen todennäköisyyden, ei varmuutta.", excluded: "Jätetty pois päättelystä: {fields}.",
@@ -160,7 +160,7 @@ export default {
     jate: ["Koneen näytöltä (esim. Nibe BT21) tai jäteilmakanavasta koneen jälkeen, anturi ilmavirran keskelle.", "Poistoilman jäähtyminen (tavallisesti noin 15–26 K) ja höyrystymislämpötilan arvio (jäteilma − 3…9 K). Hyvin kylmä jäteilma kertoo pienestä ilmavirrasta."],
    
     huone: ["Sisäyksikön imusäleikkö.", "Lauhtumisen arvio ja ilmapuolen ΔT."],
-    puhallus: ["Puhallusaukon keskikohta, anturi ilmavirtaan, ei kosketa siivekkeitä.", "Ilmapuolen ΔT (15–25 K täydellä teholla)."],
+    puhallus: ["Puhallusaukon keskikohta, anturi ilmavirtaan, ei kosketa siivekkeitä.", "Ilmapuolen ΔT (15–25 K täydellä teholla) ja lauhtumislämpötilan arvio (puhallus + 3…10 K)."],
     virta: ["Pihtivirtamittarin leuat yhden johtimen ympärille, ei koko kaapelin: menevä ja palaava virta kumoavat toisensa. Koneen oma syöttökaapeli, kun kompressori on käynyt vakaasti vähintään 15 min.", "Sähköteho P = U × I × 0,9 (oletettu tehokerroin), josta COP."],
     virta1: ["Kolmivaiheisessa koneessa mittaa jokainen vaihejohdin L1, L2 ja L3 erikseen, pihdit yhden johtimen ympärillä kerrallaan, saman vakaan käynnin aikana.", "Sähköteho P = √3 × U × I × 0,9 vaihevirtojen keskiarvolla. Vaihevirtojen ero yli 10 % viittaa käämi-, kontaktori-, sulake- tai pehmokäynnistinvikaan."],
     virta2: ["Vaihejohdin L2, pihdit yhden johtimen ympärillä, sama käynti kuin L1.", "Teho ja vaihevirtojen epätasaisuus."],

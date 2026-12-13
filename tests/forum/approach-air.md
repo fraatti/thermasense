@@ -28,6 +28,7 @@ Taajuus rajataan 20–120 Hz:iin kuten muissa taajuusskaalauksissa (`directFeatu
 | renewableheatinghub.co.uk (käyttäjä) | aroTHERM plus 3,5 kW | 19 K juuri ennen sulatusta (−4 °C ulkona) | huurre, sulatus 46 min välein |
 | ACHR News ja HVAC School (huoltoala, USA) | on/off-ILP, R410A | 20–25 °F eli 11–14 K | terveen koneen nyrkkisääntö lämmityksellä täydellä teholla |
 | Vitocal 252-A (PyViCare-testidata) | invertteri, R290 | 8,1 K (ulko 3,3 °C) | yksi hetki, osateho |
+| Vitocal 250-A (PyViCare-testidata, lisätty 13.12.2026) | invertteri, R290, 26 Hz | 4,3 K (ulko −0,6 °C, LP 4,08 bar(a) → Te −4,9 °C) | yksi hetki, pieni taajuus; kaava antaa 6,6 ±3 K |
 | M08 (ACHR News, BTU Buddy) | on/off-ILP, R22 | 13,9 K | huoltajan tavoitearvo |
 | M07 (ACHR News) | on/off-ILP, R410A | 19,5 K | valmistajan taulukon odotusarvo täydellä teholla −2 °C:ssa |
 | ORNL, ECM-moduloitu ILP | säätöoptimointi | – | optimaalisessa säädössä puhallin hidastuu kompressorin mukana (kompressori 28 % → puhallin 45 %), joten ero ei pienene suoraan kuorman suhteessa |

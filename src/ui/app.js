@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.5.2";
+export const VERSION = "0.5.3";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -387,7 +387,7 @@ function sideNote(side) {
   const k = sideField(side), x = st.m[k], c = R?.cyc;
   if (x && x.src !== "none" && Number.isFinite(x.v)) return kindOf(side) === "pipe" ? "" : pConv(k);
   const s = c?.[side];
-  return s ? `≈ ${fmt(side === "lo" ? c.t0 : c.tcM)} °C · ${t("derived." + s.how, { u: s.u })}` : "";
+  return s ? `≈ ${fmt(side === "lo" ? c.t0 : c.tcM)} °C · ${t("derived." + s.how, { u: s.u, a: Number.isFinite(s.a) ? fmt(s.a, 0) : "" })}` : "";
 }
 /** Placeholder of an empty side row: the estimate in the row's own unit. */
 function sideEst(side) {
