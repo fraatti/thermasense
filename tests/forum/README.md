@@ -14,6 +14,8 @@ npm test          # sisältää regressiotestin: nyt oikein menevä tapaus ei sa
 | dev | 23 pisteytettävää (C/V) | maalampofoorumi.fi, projektin vikatapauskooste 12.12.2026 | **Kyllä.** Säännöt S1–S21 on kirjoitettu osin näistä samoista ketjuista, joten tulos on yläraja. |
 | holdout | 2 (H01, H02) | maalampofoorumi.fi, ketjut luettu vasta moottorin valmistuttua | Ei |
 | semi | 2 (L1, L2) | lampopumput.info-muistio | Luettu tutkimusmuistiota kirjoitettaessa |
+| ext | 20 (L, M) | lampopumput.info sekä muunkieliset foorumit (`cases-ext.js`) | Ei |
+| pilp + seen | 4 (L04, L29, L30, M07) | lampopumput.info ja muut-vikatapaukset | **Kyllä.** PILP-oirepuu ja -priori on kirjoitettu L04:n, L29:n ja L30:n pohjalta. M07:n valmistajataulukon arvo on yksi ilmahöyrystimen lähestymiseron lähteistä (approach-air.md), joten se ei ole enää held-out (13.12.2026). |
 | anturiviat | 13 + kontrolli A04 | A01–A15, H02 | Osin (uskottavuustarkistukset) |
 | avoimet | 8 | C08, C16, C25, C29, C32, V03–V05 | Ajetaan vain tiedoksi, ei pisteytetä |
 
@@ -144,3 +146,19 @@ terveitä samasta syystä kuin L15.
 
 Ext-tapaukset, jotka osuvat nyt, on lisätty `baseline.js`:ään regressiovahdiksi. Ne eivät ole viritystavoite.
 Huom. 11 tapauksessa kylmäaine on oletettu (`refAssumed`), koska ketjussa sitä ei kerrottu.
+
+## Muutokset, versio 0.7.0 (13.12.2026)
+
+Lähtökohta oli vertailu alkuperäiseen aineistoon (`vianhaku/vertailu-aineisto-vs-sovellus.md` projektin tiedostoissa).
+
+| Muutos | Lähde | Vaikutus tapauksiin |
+|---|---|---|
+| Anturihypoteesi vain mittauskentälle, jonka varassa jokin havaittu piirre on tai jonka tarkistus merkitsi (ei vaiheiden lukumäärälle, jännitteelle, taajuudelle) | virhe vertailussa | ei muutoksia; terveen koneen vaihtoehtoihin ei enää tule "Anturivika: vaiheet" |
+| Tulistuksenpoiston "kuumakaasu tulistimen jälkeen" -varoitus painaa anturia 8× (aiemmin anturi voitti vain sanomattomien lukemien osuuksilla) | PR 23:n testi | ei muutoksia |
+| Matala kuumakaasu: tukossa olevan venttiilin dsh "±" = [0,3; 0,15; 0,55] (aiemmin 0,2 / 0,65). Kun tukos ja tulva ovat kärjessä eikä tulistusta tai liuos-ΔT:tä ole, tulos pyytää mittaamaan ne | C09, C27/A04, LI 4, S4 | C27 completed top-3 → top-1, A04 → txv_starved |
+| MLP:n kompressorin sormenjäljessä dsh "++" (foorumi) | S1, S14 | C10 ja C26 completed top-3 → top-1. C23 completed ja L1 top-1 → top-3 (pelkät paineet ja kuumakaasu, kompressori ja jumissa oleva venttiili näyttävät samalta) |
+| Uudet syyt: väärä vaihejärjestys (sormenjälki, ei ILP:lle) ja sulatusvika (vain oirehaku: oire "Ulkoyksikkö jäätyy") | Danfoss DHP; VD 3.2–3.3 | ei pisteytettäviä tapauksia |
+| HP-polku päättyy lepopainekysymykseen (lp7), ja lauhduttimen suuri lähestymisero tukee myös ei-lauhtuvia kaasuja | Sporlan P-T | ei muutoksia |
+| M07 siirretty joukkoon "seen" (ei held-out) | approach-air.md käyttää sitä | ext-joukossa 20 tapausta |
+
+Simulaattori (`npm run sim`), top-1 ennen → jälkeen: täysi 47 → 47 %, ilman paineita 46 → 46 %, näyttöarvot 18 → 18 %. Vioittain ilman paineita: kompressori 40 → 41 %, tukos 51 → 49 %, vajaus 31 → 31 %. MLP ilman paineita: kompressori 31 → 36 %.

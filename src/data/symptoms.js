@@ -8,7 +8,7 @@
 
 export const SYMPTOMS = [
   { id: "lp", start: "lp0", prior: { brine_flow: 1, undercharge: 1, txv_starved: 0.5, pressure_switch: 0.3, sensor: 0.2 } },
-  { id: "hp", start: "hp0", prior: { heat_flow: 1.5, condenser_fouling: 0.5, overcharge: 0.4, pressure_switch: 0.3 } },
+  { id: "hp", start: "hp0", prior: { heat_flow: 1.5, condenser_fouling: 0.5, overcharge: 0.4, pressure_switch: 0.3, noncondensable: 0.2 } },
   { id: "cop", start: "cop1", prior: { settings: 1, undercharge: 0.8, compressor: 0.6, condenser_fouling: 0.3 } },
   { id: "heat", start: "ht1", prior: { controls: 0.5, heat_flow: 0.7, undercharge: 0.7, settings: 0.7 } },
   { id: "hot", start: "hot1", prior: { undercharge: 1, sensor: 0.8, heat_flow: 0.6, liquid_restriction: 0.3 } },
@@ -17,6 +17,10 @@ export const SYMPTOMS = [
   // hot water stays cool: settings, a leaking diverter valve, or in units with a desuperheater a fouled or blocked
   // desuperheater (forum C28: top of the tank only follows the bottom; S13: diverter valve)
   { id: "dhw", start: "dh1", types: ["MLP", "VILP"], prior: { settings: 0.8, diverter_valve: 0.8, desuperheater_fouling: 0.6, condenser_fouling: 0.3 } },
+  // air units: the outdoor coil stays iced or the unit blows cool in frost (research notes 3.2–3.3: frequent defrosts in
+  // mild weather point to a low charge or a dirty coil, long or unfinished ones to the defrost sensor or control,
+  // Wang et al. 2026; yrittajat.fi: ice building up at the bottom)
+  { id: "frost", start: "df1", types: ["VILP", "ILP"], prior: { defrost: 1, evaporator_fouling: 0.8, undercharge: 0.6, brine_flow: 0.5 } },
   { id: "ice", start: "pf1", types: ["PILP"], prior: { brine_flow: 1.5, evaporator_fouling: 1, settings: 0.4, sensor: 0.3 } },
 ];
 /** Symptoms offered for this pump type. */
@@ -95,13 +99,15 @@ export const NODES = {
     { w: { heat_flow: -1, condenser_fouling: 1 }, next: "hp3" },
   ] },
   hp3: { how: "lauh", a: [
-    { w: { condenser_fouling: 2, overcharge: 0.5 }, next: "hp4" }, // Tc − supply > 6 K
+    { w: { condenser_fouling: 2, overcharge: 0.5, noncondensable: 1 }, next: "hp4" }, // Tc − supply > 6 K (air in the circuit too)
     { w: { condenser_fouling: -1 }, next: "hp4" }, // 2–5 K
     { w: {}, next: "hp4" }, // unknown
   ] },
+  // then the standstill pressure against the saturation pressure of the surroundings (lp7): higher means air or
+  // nitrogen in the circuit (Sporlan P-T, research notes 2), which looks like condenser fouling in the temperatures
   hp4: { how: "neste", a: [
-    { w: { overcharge: 2.5 }, next: "end" },
-    { w: { overcharge: -1 }, next: "end" },
+    { w: { overcharge: 2.5 }, next: "lp7" },
+    { w: { overcharge: -1 }, next: "lp7" },
   ] },
   // poor COP
   cop1: { a: [
@@ -118,7 +124,13 @@ export const NODES = {
   cop2: { how: "td", a: [
     { w: { undercharge: 2 }, next: "lp4" },
     { w: { undercharge: -0.5, compressor: 0.5, condenser_fouling: 0.5 }, next: "cop3" },
-    { w: { txv_flood: 2 }, next: "end" },
+    { w: { txv_flood: 2 }, next: "ph1" },
+  ] },
+  // a cold hot gas and hardly any heating right after electrical work: a three-phase scroll running backwards
+  // (Danfoss DHP); it also sounds louder than usual. ILP compressors are single-phase
+  ph1: { types: ["MLP", "VILP"], skip: "end", a: [
+    { w: { phase_reversal: 3, txv_flood: -1 }, next: "end" }, // after electrical work, loud, water ΔT near zero
+    { w: { phase_reversal: -2 }, next: "end" }, // no
   ] },
   cop3: { how: "taaj", a: [
     { w: { compressor: 2.5 }, next: "cop5" },
@@ -165,7 +177,7 @@ export const NODES = {
   // (lampopumput.info 1, "Hemmo test"); water-to-water units skip it
   air1: { types: ["VILP", "ILP"], skip: "pa1", a: [
     { w: { undercharge: 2.5 }, next: "fan2" }, // frosts only partly
-    { w: { evaporator_fouling: 1.5 }, next: "fan2" }, // frozen solid or defrost does not clear it
+    { w: { evaporator_fouling: 1.5, defrost: 1.5 }, next: "fan2" }, // frozen solid or defrost does not clear it
     { w: { undercharge: -1.5 }, next: "fan2" }, // evenly; ILP blows above +50 °C at full power in frost
   ] },
   // exhaust air units: the filter, the air flow and the evaporator coil, the most common faults of exhaust air heat
@@ -212,6 +224,22 @@ export const NODES = {
     { w: { settings: 3 }, next: "end" },
     { w: { settings: -1, condenser_fouling: 1 }, next: "end" },
   ] },
+  // outdoor coil iced (frost symptom): ice left after a defrost or growing at the bottom is the defrost (sensor,
+  // control, heater of the drain pan); partial frosting is a low charge (lampopumput.info 1)
+  df1: { a: [
+    { w: { defrost: 3 }, next: "df2" }, // ice stays after defrosts or grows at the bottom
+    { w: { undercharge: 2.5, defrost: -1 }, next: "df2" }, // only part of the coil frosts
+    { w: { defrost: -1, undercharge: -0.5 }, next: "df2" }, // frosts evenly and the defrost clears it
+  ] },
+  df2: { skip: "df3", a: [
+    { w: { undercharge: 1, evaporator_fouling: 1 }, next: "df3" }, // defrosts often in mild weather (under 40 min at 0…+5 °C)
+    { w: {}, next: "df3" }, // every 40–90 min or more
+    { w: { defrost: 1.5 }, next: "df3" }, // hardly ever, although the coil ices
+  ] },
+  df3: { skip: "fan2", a: [
+    { w: { defrost: 2 }, next: "fan2" }, // over 15 min, or stops before the coil is clear
+    { w: { defrost: -1 }, next: "fan2" }, // a few minutes and the coil is clear
+  ] },
   // compressor hot / hot gas alarm (forum S6, A01–A04)
   // a steady reading above 125 °C is a real fault more often than a sensor (forum C10: 132 °C, worn compressor);
   // a jumping reading is the sensor (A02, A03)
@@ -219,7 +247,7 @@ export const NODES = {
     { w: { undercharge: 1, compressor: 1 }, next: "hot2" }, // > 125 °C, steady
     { w: {}, next: "hot3" }, // 90–125 °C
     { w: { sensor: 0.5, undercharge: -0.5 }, next: "hot2" }, // below 90 °C, 15 K or more above supply: normal reading
-    { w: { sensor: 2, txv_flood: 1 }, next: "end" }, // < 15 K above supply
+    { w: { sensor: 2, txv_flood: 1 }, next: "ph1" }, // < 15 K above supply
     { w: { sensor: 3 }, next: "hot2" }, // jumping or impossible
   ] },
   // without an own reading the walk goes on to the heating side instead of ending at the sensor
