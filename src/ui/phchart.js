@@ -25,11 +25,12 @@ export function drawPH(svg, o) {
   const H = o.H ? Math.round(o.H) : Math.round(Math.min(o.maxH || Infinity, W < 600 ? Math.max(300, W * 0.95) : Math.max(260, Math.min(W * 0.66, 540))));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("height", H);
-  const th = o.th, d = th.d, cyc = o.cycle, gh = [...(o.ghost || [])];
+  const th = o.th, d = th.d, cyc = o.cycle, gh = [...(o.ghost || [])], cm = [...(o.cmp || [])];
   const ok = (q) => Number.isFinite(q.h) && Number.isFinite(q.p) && q.p > 0;
   if (!cyc.every(ok)) { svg.innerHTML = ""; return null; }
   if (!gh.every(ok)) gh.length = 0;
-  const all = [...cyc, ...gh];
+  if (!cm.every(ok)) cm.length = 0;
+  const all = [...cyc, ...gh, ...cm];
 
   // text grows with the chart; k scales margins and label boxes with it
   const fs = compact ? 11 : Math.max(11.5, Math.min(14, W / 95)), k = fs / 11;
@@ -189,6 +190,8 @@ export function drawPH(svg, o) {
   // expected healthy cycle, then the measured cycle: compression and condensing red, expansion orange dashed,
   // evaporation blue; arrows in the middle; estimated segments dotted
   if (gh.length) s += `<path d="${P([...gh, gh[0]].map((q) => [q.h, q.p]))}" fill="none" stroke="var(--ghost)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  // a saved measurement to compare with (o.cmp), in the accent colour
+  if (cm.length) s += `<path d="${P([...cm, cm[0]].map((q) => [q.h, q.p]))}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" opacity=".85"/>`;
   // ideal (isentropic) compression 1 → 2s, dashed, with its end point
   const p2s = o.p2s && ok(o.p2s) ? [X(o.p2s.h), Y(o.p2s.p)] : null;
   if (p2s) s += `<line x1="${ptXY[0][0].toFixed(1)}" y1="${ptXY[0][1].toFixed(1)}" x2="${p2s[0].toFixed(1)}" y2="${p2s[1].toFixed(1)}" stroke="var(--ise)" stroke-width="1.4" stroke-dasharray="4 3"/>`;
