@@ -8,7 +8,7 @@ export default {
     tipSave: "Save the current values on this device, for example before and after a repair.", tipMore: "Share link, file and print.", tipCmp: "Draw a saved measurement on the chart and show the differences of the figures." },
   cmp: { title: "Comparison", now: "Now", diff: "Difference", other: "The compared save is of another unit type or refrigerant, so its cycle is not drawn.", lg: "compared" },
   sum: { healthy: "No deviations", go: "Show the diagnosis" },
-  app: { theme_auto: "Theme: follow the device (switch to light)", theme_light: "Theme: light (switch to dark)", theme_dark: "Theme: dark (switch to follow the device)", tagline: "Heat pump fault finder", navAnalysis: "Analysis", navSymptom: "Troubleshoot", navAbout: "About", langName: "English", other: "FI", otherLabel: "Suomeksi",
+  app: { theme_auto: "Theme: follow the device (switch to light)", theme_light: "Theme: light (switch to dark)", theme_dark: "Theme: dark (switch to follow the device)", tagline: "Heat pump analysis", navAnalysis: "Analysis", navSymptom: "Troubleshoot", navAbout: "About", langName: "English", other: "FI", otherLabel: "Suomeksi",
     offline: "Works offline once the page has been opened." },
   setup: { ref: "Refrigerant", type: "Unit type", example: "Values", own: "My values", clear: "Clear values",
     refHint: "The refrigerant is on the unit's rating plate.", runningShort: "Enter values from a steady run, not during a defrost.", running: "Enter values from a steady run: at least 5 min after start for a ground source unit and 7 min for an air unit, not during or right after a defrost. Heating and hot water are analysed the same way: the expectations follow from the temperatures entered." },

@@ -8,7 +8,7 @@ export default {
     tipSave: "Tallenna nykyiset arvot tälle laitteelle, esimerkiksi ennen ja jälkeen korjauksen.", tipMore: "Jakolinkki, tiedosto ja tulostus.", tipCmp: "Piirrä tallennettu mittaus kaavioon ja näytä tunnuslukujen erot." },
   cmp: { title: "Vertailu", now: "Nyt", diff: "Ero", other: "Vertailtava on eri laitetyypillä tai kylmäaineella, joten sen kiertoa ei piirretä.", lg: "vertailtava" },
   sum: { healthy: "Ei poikkeamia", go: "Näytä diagnoosi" },
-  app: { theme_auto: "Teema: laitteen mukaan (vaihda vaaleaan)", theme_light: "Teema: vaalea (vaihda tummaan)", theme_dark: "Teema: tumma (vaihda laitteen mukaiseen)", tagline: "Lämpöpumpun vianmääritys", navAnalysis: "Analyysi", navSymptom: "Oirehaku", navAbout: "Tietoa", langName: "Suomi", other: "EN", otherLabel: "In English",
+  app: { theme_auto: "Teema: laitteen mukaan (vaihda vaaleaan)", theme_light: "Teema: vaalea (vaihda tummaan)", theme_dark: "Teema: tumma (vaihda laitteen mukaiseen)", tagline: "Lämpöpumpun analyysi", navAnalysis: "Analyysi", navSymptom: "Oirehaku", navAbout: "Tietoa", langName: "Suomi", other: "EN", otherLabel: "In English",
     offline: "Toimii myös ilman verkkoa, kun sivu on kerran avattu." },
   setup: { ref: "Kylmäaine", type: "Laitetyyppi", example: "Arvot", own: "Omat arvot", clear: "Tyhjennä arvot",
     refHint: "Kylmäaine lukee laitteen arvokilvessä.", runningShort: "Syötä arvot vakaasta käynnistä, ei sulatuksen aikana.", running: "Syötä arvot vakaasta käynnistä: maalämpöpumppu vähintään 5 min ja ilmalämpöpumppu vähintään 7 min käynnistyksestä, ei sulatuksen aikana tai heti sen jälkeen. Lämmitys ja käyttövesi analysoidaan samalla tavalla: odotukset johdetaan syötetyistä lämpötiloista." },
