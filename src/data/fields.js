@@ -13,6 +13,10 @@ export const FIELDS = [
   { id: "poisto", g: "S", types: ["PILP"] },
   { id: "jate", g: "S", types: ["PILP"] },
   { id: "td", g: "R", pt: 2 },
+  // desuperheater (ds: shown only when the unit has one): refrigerant after it, before the condenser, and the
+  // water entering it (e.g. the lower part of the tank or the hot water circuit's return)
+  { id: "tdj", g: "R", ds: true },
+  { id: "tvi", g: "W", ds: true },
   { id: "neste", g: "R", pt: 3 },
   { id: "imu", g: "R", pt: 1 },
   { id: "hoyr", g: "R", pt: 4 },
@@ -33,4 +37,6 @@ export const FIELDS = [
 export const GROUPS = ["W", "S", "R", "E"];
 export const TYPES = ["MLP", "VILP", "ILP", "PILP"];
 export const DEFAULT_REF = { MLP: "R407C", VILP: "R410A", ILP: "R32", PILP: "R407C" };
-export const fieldsFor = (type) => FIELDS.filter((f) => !f.types || f.types.includes(type));
+/** Unit types that can have a desuperheater (tulistuksenpoisto) heating hot water from the hot gas. */
+export const DS_TYPES = ["MLP", "VILP"];
+export const fieldsFor = (type, ds = false) => FIELDS.filter((f) => (!f.types || f.types.includes(type)) && (!f.ds || (ds && DS_TYPES.includes(type))));
