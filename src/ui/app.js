@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.7.0";
+export const VERSION = "0.7.1";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -329,8 +329,15 @@ function holdHeight() {
   }
   held = key;
   // wide layout: the inputs sit beside the chart and scroll in their own column, as tall as the chart
-  const fc = $("fieldsCard"), side = fc.getBoundingClientRect().top === $("chartCard").getBoundingClientRect().top;
-  fc.style.maxHeight = side ? $("chartCard").getBoundingClientRect().height + "px" : "";
+  const fc = $("fieldsCard"), cc = $("chartCard"), side = fc.getBoundingClientRect().top === cc.getBoundingClientRect().top;
+  fc.style.maxHeight = "";
+  if (side) {
+    // a few rows more than the chart is tall (e.g. with a desuperheater): the chart card grows to the inputs'
+    // height as long as both fit the window, so the inputs need no scrolling (Tero 13.12.2026)
+    const need = fc.scrollHeight + 2, room = window.innerHeight - document.querySelector(".top").offsetHeight - 12;
+    if (need > cc.getBoundingClientRect().height && need <= room) cc.style.minHeight = need + "px";
+    fc.style.maxHeight = cc.getBoundingClientRect().height + "px";
+  }
 }
 
 /** Key figures now and in the compared save, with the difference. */
@@ -543,7 +550,7 @@ function sideRow(side) {
     `<span class="inp" style="--uw:${(unit.length * 0.62 + 0.4).toFixed(1)}em"><input id="in-${k}" inputmode="decimal" autocomplete="off" data-f="${k}" value="${val}" placeholder="${esc(sideEst(side))}" aria-describedby="u-${k}"><span class="u" id="u-${k}">${esc(unit)}</span></span>` +
     srcBtn(k, v, !!sideEst(side)) +
     `<button type="button" class="qh" data-how="${k}" title="${esc(t("measure"))}" aria-label="${esc(t("measure") + " " + name)}">?</button>` +
-    `<div class="sub"><select class="kind" data-kind="${side}" aria-label="${esc(t("kind.label"))}" data-tip="${esc(t("tip.kind"))}">${opts}</select><span class="conv" id="conv-${side}">${esc(sideNote(side)) || "&nbsp;"}</span></div></div>`;
+    `<div class="sub"><select class="kind" data-kind="${side}" aria-label="${esc(t("kind.label"))}" data-tip="${esc(t("tip.kind"))}">${opts}</select><span class="conv" id="conv-${side}" data-tip="${esc(sideNote(side))}">${esc(sideNote(side)) || "&nbsp;"}</span></div></div>`;
 }
 /** Under the name: the entered value converted (pressure ↔ temperature), or where the estimate comes from. */
 function sideNote(side) {
@@ -590,7 +597,7 @@ function unitChoices() {
 function renderDerived() {
   for (const side of ["lo", "hi"]) {
     const cv = $("conv-" + side), inp = $("in-" + sideField(side));
-    if (cv) cv.innerHTML = esc(sideNote(side)) || "&nbsp;";
+    if (cv) { cv.innerHTML = esc(sideNote(side)) || "&nbsp;"; cv.dataset.tip = sideNote(side); }
     if (inp) inp.placeholder = sideEst(side);
     const btn = $("row-" + sideField(side))?.querySelector("button.src");
     if (btn && !hasVal(st.m[sideField(side)])) btn.outerHTML = srcBtn(sideField(side), st.m[sideField(side)], !!sideEst(side));

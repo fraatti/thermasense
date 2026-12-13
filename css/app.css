@@ -305,8 +305,27 @@ label.field input,.linkbox{min-height:44px;border:1px solid var(--line);border-r
  #fieldsCard{max-height:none!important;overflow:visible!important}
  .grid{grid-template-columns:1fr!important}
  .src{border:0;padding:0;min-height:0;font-size:11px}
+}
 /* 0.6.x (selaintestaus): the inputs column scrolls on a wide screen; a shadow at its edge shows that there is more
  * (macOS and phones hide the scrollbar). The local layers cover the shadow when the column is at that end. */
 @container (min-width:900px){
  .fieldscard{background:linear-gradient(var(--panel) 30%,transparent) top/100% 40px no-repeat local,linear-gradient(transparent,var(--panel) 70%) bottom/100% 40px no-repeat local,radial-gradient(farthest-side at 50% 0,color-mix(in srgb,var(--ink) 30%,transparent),transparent) top/100% 12px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,color-mix(in srgb,var(--ink) 30%,transparent),transparent) bottom/100% 12px no-repeat scroll,var(--panel)}
 }
+/* 0.7.1 (Tero 13.12.2026): the input column fits beside the chart without scrolling on a wide screen;
+ * a segmented choice (valve, desuperheater, phases) is one row like the others: name left, choice right */
+.fieldscard{padding:6px 10px}
+.fieldscard .grp{margin-top:0}
+.fieldscard .grp>h3{margin:5px 0 1px;font-size:11px}
+.row{padding:1px 2px;gap:4px}
+.row input{min-height:26px;padding:0 6px;font-size:14px}
+.row input::placeholder{font-size:13px}
+.src,button.src{min-height:26px;font-size:11.5px}
+.row .nm{font-size:13px}
+.inp .u{font-size:12px}
+.row.side .sub{margin-top:0}
+.row.side select.kind{padding:0 2px;font-size:11.5px}
+.row.side .conv{display:block;min-height:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.phsel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:2px 2px;margin:0;border-top:1px solid var(--line)}
+.phsel>span{font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phsel .seg{display:inline-flex;margin:0;justify-self:end}
+.phsel .seg button{min-height:24px;padding:1px 8px;font-size:12px;font-weight:600}
