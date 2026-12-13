@@ -14,6 +14,11 @@ export const EXAMPLES = [
     m: { meno: S(35), paluu: S(29), lin: S(4), lout: S(-3.5), td: S(90), neste: S(31), imu: S(2), vaiheet: O(3), virta1: O(2.84), virta2: O(2.94), virta3: O(2.89) } },
   { id: "sensor", type: "MLP", ref: "R407C", expect: "sensor",
     m: { meno: S(28.5), paluu: S(35), lin: S(3), lout: S(0), td: S(76), neste: S(31), imu: S(4), vaiheet: O(3), virta1: O(3.00), virta2: O(3.10), virta3: O(3.05) } },
+  // superheat pump (Lämpöässä style, ds "hot"): healthy hot discharge, and a desuperheater that no longer cools the gas
+  { id: "ds_healthy", type: "MLP", ref: "R407C", ds: "hot", expect: "healthy",
+    m: { meno: S(45), paluu: S(38), lin: S(3), lout: S(0), td: S(100), tdj: O(60), tvi: O(48), neste: S(41), imu: S(2), virtaus: S(20), vaiheet: O(3), virta1: O(4.5), virta2: O(4.6), virta3: O(4.5) } },
+  { id: "ds_fouling", type: "MLP", ref: "R407C", ds: "hot", expect: "desuperheater_fouling",
+    m: { meno: S(46), paluu: S(39), lin: S(3), lout: S(0), td: S(103), tdj: O(95), tvi: O(48), neste: S(42), imu: S(2), virtaus: S(20), vaiheet: O(3), virta1: O(4.6), virta2: O(4.7), virta3: O(4.6) } },
   { id: "healthy", type: "VILP", ref: "R410A", expect: "healthy",
     m: { meno: S(38), paluu: S(33), ulko: S(2), td: S(74), imu: S(-1), hoyr: S(-6), vaiheet: O(3), virta1: O(2.84), virta2: O(2.94), virta3: O(2.89), taaj: S(52) } },
   { id: "undercharge", type: "VILP", ref: "R410A", expect: "undercharge",

@@ -123,10 +123,10 @@ export function pointTable(c, p2s) {
   const rows = [...c.pts.slice(0, 2).map((q) => [String(q.n), q]), ...(p2s ? [["2s", { ...p2s, est: c.pts[0].est }]] : []), ...c.pts.slice(2).map((q) => [String(q.n), q])];
   const tr = ([k, q]) => `<tr${q.est ? ' class="est"' : ""}><th>${k}</th><td>${f(q.p, 2)}</td><td>${f(q.T)}</td><td>${f(q.h, 0)}</td></tr>`;
   const bal = [["x_qc", n.qc, 0, "kJ/kg"], ["x_q0", n.q0, 0, "kJ/kg"], ["x_w", n.w, 0, "kJ/kg"], ["x_w_s", n.ws, 0, "kJ/kg"],
-    ["etaIs", n.eta * 100, 0, "%", t("ph.etaNote")], ["x_rho1", n.rho1, 1, "kg/m³"], ["x_cop", n.cop, 2, "", t("ph.x_cop_note")]]
+    ["etaIs", n.eta * 100, 0, "%", t("ph.etaNote")], ["x_rho1", n.rho1, 1, "kg/m³"]]
     .filter((r) => Number.isFinite(r[1]))
     .map(([k, v, d, u, note]) => `<tr${note ? ` title="${esc(note)}"` : ""}><th>${esc(t("ph." + k))}</th><td>${f(v, d)}${u ? " " + u : ""}</td></tr>`).join("");
   return `<div class="phtabs"><table class="pttab"><caption>${esc(t("ph.pts"))}</caption><thead><tr><th>${esc(t("ph.pt"))}</th><th>p bar(a)</th><th>T °C</th><th>h kJ/kg</th></tr></thead><tbody>${rows.map(tr).join("")}</tbody></table>` +
     `<table class="baltab"><caption>${esc(t("ph.x_bal"))}</caption><tbody>${bal}</tbody></table></div>` +
-    `<p class="note">${esc(t("ph.x_cop_note"))}. ${c.pts[1].est ? esc(t("ph.etaNote")) + "." : ""}</p>`;
+    (c.pts[1].est ? `<p class="note">${esc(t("ph.etaNote"))}.</p>` : "");
 }
