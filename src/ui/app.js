@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.6.1";
+export const VERSION = "0.7.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -448,6 +448,11 @@ function renderDiag() {
       (top.of <= 2 ? `<p class="note">${esc(t("diag.few"))}</p>` : "") +
       `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(nextStep(ct))}</p>` +
       `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share, name: causeName(c) }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
+  }
+  // a measurement that would tell the leading candidates apart (diagnose.js res.asks)
+  for (const a of R.asks || []) {
+    const tx = tr("ask." + a.id);
+    h += `<div class="alert info"><div><b>${esc(tx[0])}</b><br>${esc(tx[1])} ${a.fields.filter((f) => tr("howto." + f)).map((f) => `<button type="button" class="lnk" data-how="${f}">${esc(fieldName(f))}: ${esc(t("measure"))}</button>`).join(" ")}</div></div>`;
   }
   h += `<h3>${esc(t("diag.quality"))}</h3>`;
   const shown = R.checks.filter((c) => c.level !== "info" || c.id.endsWith("estimated") || c.id === "ds_heat_unknown");

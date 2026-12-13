@@ -57,7 +57,9 @@ export const EXT_CASES = [
     cause: "takaiskuventtiili jumissa auki: neste ohittaa kuristimen, nestettä kompressorille", facts: {},
     sym: { id: "heat", a: { ht1: 1, ht3: 1, cop2: 2 } }, notes: "vanha R22-kone; kuumakaasuputki viileä → cop2 'alle 20 K'",
     url: "muut-vikatapaukset.json M06" },
-  { id: "M07", set: "ext", conf: "V", ref: "R410A", type: "ILP", expect: ["compressor"], scope: "partial",
+  // M07 is not held-out any more: its manufacturer table value is one of the sources of the air evaporator approach
+  // (approach-air.md) and the four-way valve note of the compressor fingerprint (set "seen", 13.12.2026)
+  { id: "M07", set: "seen", conf: "V", ref: "R410A", type: "ILP", expect: ["compressor"], scope: "partial",
     cause: "nelitieventtiili vuotaa läpi (kuumaa kaasua imulinjaan)", facts: { ulko: -2.2, lpg: 4.27, hpg: 18.96, imu: 10 },
     sym: { id: "heat", a: { ht1: 1, ht3: 1, cop2: 0 } },
     notes: "nelitieventtiilille ei ole luokkaa; sisävuodon kuvio (LP korkea, HP matala) on kompressorin; imu = kompressorin imu (venttiilin jälkeen)",

@@ -107,6 +107,8 @@ export default {
     dta_high: "Poistoilma jäähtyy {x} K (tavallisesti noin 15–26 K): ilmavirta pieni (suodatin, puhallin tai ilmamäärän säätö)", dta_low: "Poistoilma jäähtyy vain {x} K: höyrystin ottaa vähän lämpöä",
     appr_exh_high: "Höyrystyminen (kastepiste) {x} K jäteilmaa kylmempänä (tavallisesti 3–9 K)", appr_exhin_high: "Höyrystyminen (kastepiste) {x} K poistoilmaa kylmempänä (tavallisesti 22–32 K)" },
   cause: {
+    phase_reversal: ["Väärä vaihejärjestys", "Kolmivaiheinen scroll-kompressori pyörii väärin päin eikä purista: kuumakaasu jää haaleaksi, eikä vesi tai liuos juuri muutu.", "Tapahtuu yleensä sähkötöiden jälkeen. Sähköasentaja vaihtaa kaksi vaihetta. Älä anna koneen käydä näin pitkään, sillä kompressori vaurioituu."],
+    defrost: ["Sulatusvika", "Ulkokenno ei sula kunnolla: sulatusanturi, sulatuksen ohjaus tai alaosan sulatusvastus ei toimi, tai sulamisvesi jäätyy kennon alle.", "Tarkista sulatusanturin kiinnitys ja vastus, sulatusvesien poisto ja alaosan lämmitys. Sulata jää lämpimällä vedellä, ei terävillä työkaluilla."],
     desuperheater_fouling: ["Tulistin likainen, tukossa tai sen vesi ei kierrä", "Tulistin ei jäähdytä kuumakaasua: kalkki, magnetiitti tai sakka pinnoilla tai kanavissa, tai tulistimen vesikierto seisoo. Käyttövesi ja varaajan yläosa jäävät viileiksi, ja lauhdutin saa koko tulistuksen.", "Tarkista tulistimen pumppu, venttiilit ja sihti. Jos vesi kiertää, huuhtele tulistin vastavirtaan ja tarvittaessa kalkinpoistoaineella valmistajan ohjeen mukaan. Kovan veden alueella harkitse vedenpehmennystä."],
     undercharge: ["Kylmäainevajaus", "Kylmäpiirissä on vuoto. Ennen täyttöä vuoto on paikannettava.", "Etsi öljyläikkiä ja tarkista huoltoventtiilien suojahatut. Täyttö ja vuodonetsintä kuuluvat kylmäalan liikkeelle."],
     heat_flow: ["Lämmityspuolen virtaus pieni", "Lauhdutin ei saa lämpöä pois, joten paine ja kuumakaasu nousevat.", { water: "Puhdista suodatin, ilmaa verkosto, tarkista kiertovesipumpun asetus ja avaa termostaatit.", ILP: "Puhdista sisäyksikön suodatin ja tarkista puhallin." }],
@@ -125,6 +127,9 @@ export default {
     diverter_valve: ["Vaihtoventtiili vuotaa", "Käyttövettä tehdessä lämpöä karkaa lämmityspiiriin, ja lauhtuminen nousee.", "Tarkista venttiilin moottori ja tiiviys. Vaihto on LVI-työ."],
     soft_starter: ["Pehmokäynnistin tai sähkövika", "Kompressori ei saa kaikkia vaiheita ja käy epätasaisesti tai ei käynnisty.", "Vaihda pehmokäynnistin ensin: se on halvempi kuin kompressori ja jäljittelee kompressorivikaa."],
     noncondensable: ["Ilmaa tai muuta kaasua kylmäpiirissä", "Ei-lauhtuva kaasu nostaa lauhtumispainetta.", "Kylmäaineen talteenotto, tyhjiöinti ja punnittu täyttö (F-kaasupätevyys)."] },
+  ask: {
+    txv_split: ["Erota tukos ja tulva mittaamalla", "Kylmä kuumakaasu sopii sekä tukossa olevaan että tulvivaan paisuntaventtiiliin. Tulvassa tulistus on lähellä nollaa ja liuos-ΔT normaali. Tukoksessa tulistus on suuri ja liuos-ΔT alle 1 K. Mittaa imukaasu ja, jos liuos-ΔT puuttuu, liuoksen lämpötilat."],
+  },
   plaus: {
     ds_reversed: ["Kuumakaasu tulistimen jälkeen on kuumempaa kuin ennen sitä", "Tulistin vain jäähdyttää kaasua ({a} °C → {b} °C ei ole mahdollista). Anturit ovat vaihtuneet keskenään tai toinen on väärässä paikassa."],
     tdj_below_water: ["Kuumakaasu tulistimen jälkeen vain {a} °C", "Kaasu ei voi jäähtyä menoveden ({b} °C) alapuolelle ennen lauhdutinta. Anturi on irti tai väärässä paikassa."],
@@ -214,8 +219,13 @@ export default {
     lp: ["LP-hälytys", "Matalapainehälytys tai höyrystin jäätyy"], hp: ["HP-hälytys", "Korkeapainehälytys, usein lämmityksessä tai käyttövedellä"], cop: ["Huono COP", "Sähkönkulutus noussut ilman selvää syytä"],
     heat: ["Ei lämmitä riittävästi", "Talo viilenee tai meno ei nouse"], hot: ["Kompressori kuuma", "Kuumakaasuhälytys tai kompressori polttavan kuuma"],
     dhw: ["Käyttövesi ei lämpene", "Käyttövesi tai varaajan yläosa jää viileäksi"],
+    frost: ["Ulkoyksikkö jäätyy", "Ulkokenno jää jäähän, sulatus ei puhdista tai kone puhaltaa pakkasella viileää"],
     ice: ["Höyrystin jäätyy", "Poistoilmapumpun höyrystin jäätyy, jäteilma on hyvin kylmää tai kompressori estyy"] },
   q: {
+    ph1: ["Alkoiko vika sähkötöiden jälkeen, ja kuulostaako kompressori tavallista kovemmalta?", "Kun kolmivaiheinen kompressori pyörii väärin päin, se ei purista: kuumakaasu jää haaleaksi, ja meno ja paluu ovat lähes samat.", ["Kyllä, ja vesi ei juuri lämpene", ""], ["Ei", ""]],
+    df1: ["Miten ulkokenno jäätyy?", "Katso kenno pakkasella ennen sulatusta ja heti sen jälkeen.", ["Jäätä jää sulatuksen jälkeen tai sitä kertyy alaosaan", ""], ["Vain osa kennosta huurtuu", ""], ["Huurtuu tasaisesti, ja sulatus puhdistaa sen", "normaali"]],
+    df2: ["Kuinka usein kone sulattaa leudolla säällä (0…+5 °C)?", "Katso sulatusloki tai seuraa ulkoyksikköä.", ["Alle 40 minuutin välein", ""], ["40–90 minuutin välein tai harvemmin", "normaali"], ["Tuskin koskaan, vaikka kenno jäätyy", ""]],
+    df3: ["Kauanko sulatus kestää?", "Sulatus alkaa, kun puhallin pysähtyy ja kennosta nousee höyryä.", ["Yli 15 min, tai se loppuu ennen kuin kenno on puhdas", ""], ["Muutaman minuutin, ja kenno puhdistuu", "normaali"]],
     dh1: ["Onko koneessa tulistin, joka lämmittää käyttövettä tai varaajan yläosaa?", "Tulistuspumpuissa (esim. Lämpöässä, Oilon) on aina. Kytkentäkaaviosta näkee lämmönsiirtimen kompressorin ja lauhduttimen välissä.", ["Kyllä", ""], ["Ei", ""]],
     dh2: ["Paljonko kuumakaasu jäähtyy tulistimessa?", "Mittaa kuumakaasuputki ennen tulistinta ja sen jälkeen käynnin aikana, kun tulistimen vesi kiertää.", ["Alle 10 K", ""], ["10–20 K", ""], ["Yli 20 K", "normaali"]],
     dh3: ["Kiertääkö vesi tulistimen läpi, ja lämpeneekö varaajan yläosa alaosaa kuumemmaksi?", "Tarkista tulistimen pumppu, venttiilit ja sihti. Pitkän käynnin aikana yläosan pitäisi nousta selvästi alaosan yläpuolelle.", ["Vesi ei kierrä tai en tiedä", ""], ["Kiertää, mutta yläosa seuraa alaosaa", "tulistin ei siirrä lämpöä"], ["Yläosa lämpenee selvästi", "normaali"]],

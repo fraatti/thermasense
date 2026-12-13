@@ -292,3 +292,33 @@ test("an electronic valve choice turns on the EEV undercharge fingerprint", () =
   assert.deepEqual(unitTraits({ ds: "ds" }), {});
   assert.deepEqual(unitTraits({ ds: "hot", valve: "txv" }), { tdHot: true, txv: true });
 });
+
+test("settings and readings nothing rests on are not sensor candidates (0.7.0)", () => {
+  const base = { meno: S(45), paluu: S(38), lin: S(3), lout: S(0), td: S(83) };
+  for (const extra of [{}, { vaiheet: { v: 3, src: "own" }, jannite: S(400), taaj: S(50) }]) {
+    const r = analyse(TH.R407C, { ...base, ...extra }, { type: "MLP", traits: {} });
+    const all = [...r.causes, ...(r.alternatives || [])].filter((c) => c.id === "sensor").flatMap((c) => c.fields.map((x) => x.field));
+    assert.ok(!all.includes("vaiheet") && !all.includes("jannite") && !all.includes("taaj"), JSON.stringify(all));
+  }
+  // the share of a sensor fault does not grow with readings that say nothing
+  const share = (m) => { const r = analyse(TH.R407C, m, { type: "MLP", traits: {} }); return [...r.causes, ...(r.alternatives || [])].find((c) => c.id === "sensor")?.p ?? 0; };
+  assert.ok(Math.abs(share(base) - share({ ...base, vaiheet: { v: 3, src: "own" }, jannite: S(400) })) < 0.005);
+});
+
+test("a lukewarm hot gas with no water or brine ΔT points to a wrong phase sequence, not on a single-phase ILP", () => {
+  const r = analyse(TH.R407C, { meno: S(31), paluu: S(30.5), lin: S(4), lout: S(3.6), td: S(38), imu: S(6) }, { type: "MLP", traits: {} });
+  const ids = [...r.causes, ...(r.alternatives || [])].slice(0, 3).map((c) => c.id);
+  assert.ok(ids.includes("phase_reversal"), JSON.stringify(ids));
+  const i = analyse(TH.R32, { huone: S(21), puhallus: S(22), ulko: S(0), td: S(25) }, { type: "ILP", traits: {} });
+  assert.ok(![...i.causes, ...(i.alternatives || [])].some((c) => c.id === "phase_reversal"));
+});
+
+test("a cold hot gas asks for the suction gas or the brine ΔT when a starving and a flooding valve both fit", () => {
+  const r = analyse(TH.R407C, { meno: S(40), paluu: S(34), lout: S(0), td: S(52) }, { type: "MLP", traits: {} });
+  const ids = r.causes.slice(0, 3).map((c) => c.id);
+  assert.ok(ids.includes("txv_starved") && ids.includes("txv_flood"), JSON.stringify(ids));
+  assert.deepEqual(r.asks, [{ id: "txv_split", fields: ["imu", "lin"] }]);
+  // with the suction gas measured there is nothing to ask
+  const s = analyse(TH.R407C, { meno: S(40), paluu: S(34), lin: S(3), lout: S(0), td: S(52), imu: S(-3) }, { type: "MLP", traits: {} });
+  assert.equal(s.asks.length, 0);
+});

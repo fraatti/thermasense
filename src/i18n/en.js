@@ -107,6 +107,8 @@ export default {
     dta_high: "Exhaust air cools {x} K (usually about 15–26 K): low air flow (filter, fan or air flow setting)", dta_low: "Exhaust air cools only {x} K: the evaporator takes little heat",
     appr_exh_high: "Evaporating (dew point) {x} K below the air after the evaporator (usually 3–9 K)", appr_exhin_high: "Evaporating (dew point) {x} K below the exhaust air (usually 22–32 K)" },
   cause: {
+    phase_reversal: ["Wrong phase sequence", "The three-phase scroll compressor runs backwards and does not compress: the discharge stays lukewarm and the water and brine hardly change temperature.", "Usually after electrical work. An electrician swaps two phases. Do not let it run like this for long, it damages the compressor."],
+    defrost: ["Defrost fault", "The outdoor coil does not clear: the defrost sensor, the defrost control or the base heater fails, or melt water freezes under the coil.", "Check the defrost sensor's mounting and resistance, the melt water drain and the base heater. Melt the ice with warm water, not with sharp tools."],
     desuperheater_fouling: ["Desuperheater fouled, blocked or its water not flowing", "The desuperheater does not cool the hot gas: scale, magnetite or sludge on its surfaces or in its channels, or its water circuit stopped. Hot water and the top of the tank stay cool, and the condenser takes all the superheat.", "Check the desuperheater pump, valves and strainer. If the water flows, back-flush the desuperheater and descale it if needed as the manufacturer instructs. With hard water, consider a softener."],
     undercharge: ["Refrigerant undercharge", "The circuit leaks. The leak must be found before recharging.", "Look for oil stains and check the service valve caps. Charging and leak search belong to a refrigeration technician."],
     heat_flow: ["Low heating side flow", "The condenser cannot get rid of its heat, so pressure and discharge temperature rise.", { water: "Clean the strainer, bleed the system, check the circulation pump setting and open the thermostats.", ILP: "Clean the indoor filter and check the fan." }],
@@ -125,6 +127,9 @@ export default {
     diverter_valve: ["Diverter valve leaking", "While making hot water heat leaks into the heating circuit and condensing rises.", "Check the valve motor and its seal. Replacing it is a plumbing job."],
     soft_starter: ["Soft starter or electrical fault", "The compressor does not get all phases and runs unevenly or does not start.", "Replace the soft starter first: it is cheaper than the compressor and imitates a compressor fault."],
     noncondensable: ["Air or other gas in the circuit", "Non-condensable gas raises the condensing pressure.", "Recover the refrigerant, evacuate and charge by weight (F-gas certificate)."] },
+  ask: {
+    txv_split: ["Tell a blocked valve from a flooding one by measuring", "A cold discharge fits both a starving and a flooding expansion valve. When flooding, the superheat is near zero and the brine ΔT normal. When starving, the superheat is large and the brine ΔT below 1 K. Measure the suction gas and, if the brine ΔT is missing, the brine temperatures."],
+  },
   plaus: {
     ds_reversed: ["Hot gas after the desuperheater is hotter than before it", "The desuperheater only cools the gas ({a} °C → {b} °C is not possible). The sensors are swapped or one is in the wrong place."],
     tdj_below_water: ["Hot gas after the desuperheater only {a} °C", "The gas cannot cool below the supply water ({b} °C) before the condenser. The sensor is loose or in the wrong place."],
@@ -214,8 +219,13 @@ export default {
     lp: ["LP alarm", "Low pressure alarm or the evaporator freezes"], hp: ["HP alarm", "High pressure alarm, often in heating or hot water"], cop: ["Poor COP", "Electricity use up without a clear reason"],
     heat: ["Not heating enough", "The house cools or the supply does not rise"], hot: ["Compressor hot", "Discharge temperature alarm or the compressor is very hot"],
     dhw: ["Hot water stays cool", "Hot water or the top of the tank does not heat up"],
+    frost: ["Outdoor unit ices up", "The outdoor coil stays iced, the defrost does not clear it, or the unit blows cool in frost"],
     ice: ["Evaporator freezes", "The exhaust air heat pump's evaporator freezes, the air after it is very cold or the compressor is blocked"] },
   q: {
+    ph1: ["Did the fault start after electrical work, and does the compressor sound louder than usual?", "A three-phase compressor running backwards does not compress: the discharge stays lukewarm and supply and return are almost the same.", ["Yes, and the water hardly warms", ""], ["No", ""]],
+    df1: ["How does the outdoor coil ice up?", "Look at the coil in frost before a defrost and right after it.", ["Ice remains after defrosts or builds up at the bottom", ""], ["Only part of the coil frosts", ""], ["Frosts evenly and the defrost clears it", "normal"]],
+    df2: ["How often does the unit defrost in mild weather (0…+5 °C)?", "See the defrost log or watch the outdoor unit.", ["More often than every 40 minutes", ""], ["Every 40–90 minutes or less often", "normal"], ["Hardly ever, although the coil ices", ""]],
+    df3: ["How long does a defrost last?", "A defrost starts when the fan stops and steam rises from the coil.", ["Over 15 min, or it stops before the coil is clear", ""], ["A few minutes and the coil is clear", "normal"]],
     dh1: ["Does the unit have a desuperheater that heats hot water or the top of the tank?", "Superheat pumps (e.g. Lämpöässä, Oilon) always do. The wiring and piping diagram shows a heat exchanger between the compressor and the condenser.", ["Yes", ""], ["No", ""]],
     dh2: ["How much does the hot gas cool in the desuperheater?", "Measure the hot gas pipe before and after the desuperheater while running, with the desuperheater's water circulating.", ["Less than 10 K", ""], ["10–20 K", ""], ["More than 20 K", "normal"]],
     dh3: ["Does water circulate through the desuperheater, and does the top of the tank get warmer than the bottom?", "Check the desuperheater pump, valves and strainer. During a long run the top should rise clearly above the bottom.", ["Water does not circulate or not sure", ""], ["Circulates, but the top follows the bottom", "the desuperheater does not pass heat"], ["The top gets clearly warmer", "normal"]],

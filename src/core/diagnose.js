@@ -14,6 +14,10 @@
  */
 import { analyseCycle, expectedCycle, directFeatures, airApproach } from "./cycle.js";
 import { checkPlausibility, suspectFields } from "./plausibility.js";
+import { FIELDS } from "../data/fields.js";
+
+/** Readings that can be wrong: the measurement fields (settings such as the number of phases are not readings). */
+const READING_IDS = new Set(FIELDS.map((f) => f.id));
 
 /** Causes. Texts: i18n "cause.<id>.name/.text/.check". */
 export const CAUSES = {
@@ -25,6 +29,7 @@ export const CAUSES = {
   liquid_restriction: {},
   overcharge: {},
   compressor: {},
+  phase_reversal: {},
   condenser_fouling: {},
   desuperheater_fouling: {},
   evaporator_fouling: {},
@@ -34,6 +39,7 @@ export const CAUSES = {
   controls: {},
   // only from the symptom search: they leave no mark in the temperatures
   diverter_valve: {},
+  defrost: {},
   soft_starter: {},
   noncondensable: {},
 };
@@ -96,7 +102,7 @@ const CODE = {
   "++": [0.02, 0.2, 0.78], "+": [0.04, 0.46, 0.5], "+0": [0.04, 0.61, 0.35],
   0: [0.03, 0.94, 0.03],
   "-0": [0.35, 0.61, 0.04], "-": [0.5, 0.46, 0.04], "--": [0.78, 0.2, 0.02],
-  "±": [0.2, 0.15, 0.65], "?": [0.3, 0.4, 0.3],
+  "±": [0.3, 0.15, 0.55], "?": [0.3, 0.4, 0.3],
 };
 /** How much a fingerprint entry counts by the kind of its source (exponent of its likelihood). */
 export const SOURCE_WEIGHT = { phys: 1, mfr: 1, multi: 1, study: 0.9, general: 0.8, forum: 0.6 };
@@ -135,8 +141,10 @@ export const FAULTS = {
     apprEvap: "+++", apprAir: "+++", dsh: "+0", eta: "-0", dta: "-0", apprExh: "+++", apprExhIn: "++" } },
   liquid_restriction: { prior: 0.03, src: "multi", ref: "vianhaku 2; Sporlan 10-143", fp: {
     sh: "++", sc: "++", dsh: "+", dtw: "-0", dtb: "-0", apprEvap: "+", dta: "-0", apprExh: "+" } },
-  // a starving valve either overheats the gas or, nearly shut, passes so little that the hot gas goes cold
-  // (forum C09, C27): the discharge superheat may sit at either end
+  // a starving valve either overheats the gas (C02, C23) or, nearly shut, passes so little that the hot gas goes
+  // cold (forum C09, C27/A04): the discharge superheat may sit at either end, about as often. A flooding valve
+  // (lampopumput.info 4) is the other cause of a cold hot gas; the superheat and the brine ΔT tell them apart
+  // (analyse asks for them when both are candidates)
   txv_starved: { prior: 0.1, src: "multi", ref: "Sporlan 10-143; S4, S5, S9; Danfoss TEV", fp: {
     sh: "++", sc: "+", dsh: ["±", "forum"], td: "+", dtb: "-", sucMinusBrine: "++", apprEvap: "+",
     apprAir: "+", eta: "-0", dta: "-", apprExh: "+", apprExhIn: "+" } },
@@ -149,6 +157,10 @@ export const FAULTS = {
   // also a leaking four-way valve on air units: hot gas passes to the suction side (research notes 2, forum M07)
   compressor: { prior: 0.08, src: "study", ref: "Li & Braun; S1, S14; vianhaku 2", fp: {
     tdRes: "++", eta: "--", dsh: "+", td: "++", dtw: "-", dtb: "-", dti: "-", dta: "-", iUnb: "+0" } },
+  // three-phase scroll running backwards after electrical work (wrong phase sequence): it hardly compresses, so the
+  // hot gas stays lukewarm and neither the water nor the brine changes temperature (Danfoss DHP troubleshooting)
+  phase_reversal: { prior: 0.01, src: "mfr", ref: "Danfoss DHP", fp: {
+    dsh: "---", td: "--", tdRes: "--", dtw: "--", dtb: "--", dti: "--", dta: "--", eta: "---", sh: "+0" } },
   // a missing or weak phase (soft starter, contactor, fuse) or a winding fault: the phase currents differ
   soft_starter: { prior: 0.02, src: "multi", ref: "vianhaku cop5; NEMA MG 1", fp: {
     iUnb: "+++", eta: "-0", tdRes: "+0" } },
@@ -161,7 +173,8 @@ export const FAULTS = {
 const TYPE_PRIOR = {
   MLP: { evaporator_fouling: 0.5 },
   VILP: { undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5 },
-  ILP: { undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5, condenser_fouling: 1.5 },
+  // ILP compressors are single-phase: no phase sequence
+  ILP: { undercharge: 1.6, txv_starved: 0.6, evaporator_fouling: 1.5, condenser_fouling: 1.5, phase_reversal: 0 },
   // exhaust air units are factory-sealed and run on room air: the filter, the fan and the air flow setting and a
   // dusty coil dominate (lampopumput.info: 19 exhaust air cases, none a refrigerant leak)
   PILP: { brine_flow: 1.8, evaporator_fouling: 1.5, undercharge: 0.6 },
@@ -173,7 +186,9 @@ const DS_PRIOR = { condenser_fouling: 1.5 };
 /** Prior of one reading being wrong (forum: sensor faults are about a tenth of the cases). */
 const SENSOR_PRIOR = 0.015;
 /** Bayes factor for a sensor hypothesis from the plausibility checks on its reading. */
-const CHECK_FACTOR = { fault: 60, warn: 2.5 };
+/** tdAfterDs: a hot gas only a few kelvins above condensing in a unit with a desuperheater is far more often a sensor
+ *  on the pipe after the desuperheater than a fault; it used to win only by the shares of readings nothing rests on. */
+const CHECK_FACTOR = { fault: 60, warn: 2.5, tdAfterDs: 8 };
 /** Smallest likelihood ratio against a healthy unit before any fault is named. */
 const MIN_LR = 3;
 /** Plausibility warnings that ask for a check reading: they make a sensor fault a candidate. */
@@ -222,8 +237,13 @@ const match = (q, p) => q[0] * p[0] + q[1] * p[1] + q[2] * p[2];
 
 /** A unit with an electronic expansion valve holds the superheat at its setpoint, so an undercharge shows in the
  *  subcooling and the discharge, not in the superheat (research notes 2). */
-function withTraits(id, fault, traits) {
+function withTraits(id, fault, traits, type) {
   if (traits.eev && id === "undercharge") return { ...fault, fp: { ...fault.fp, sh: 0, sucMinusBrine: 0 } };
+  // ground source units: a hot gas far above the supply with the water flow fine is above all a worn compressor
+  // (forum S1, S14: in brazed circuits a lack of refrigerant is rare). Tested with the simulator (tests/sim): the
+  // compressor rises from 31 to 36 % top-1 without pressures (display readings: top-3 8 → 17 %); undercharge loses
+  // its few top-1 hits with display readings (3 → 0 %, top-3 unchanged)
+  if (type === "MLP" && id === "compressor") return { ...fault, fp: { ...fault.fp, dsh: ["++", "forum"] } };
   return fault;
 }
 
@@ -300,7 +320,7 @@ export function analyse(th, mIn, ctx) {
   for (const o of list) { const { q, w } = expect(FAULTS.healthy, o); healthyTerm[o.f] = w * Math.log(match(q, o.p)); }
   const tp = TYPE_PRIOR[ctx.type] || {};
   for (const [id, fault0] of Object.entries(FAULTS)) {
-    const fault = withTraits(id, fault0, traits);
+    const fault = withTraits(id, fault0, traits, ctx.type);
     if (fault.ds && !ctx.ds) continue;
     const prior = fault.prior * (tp[id] ?? 1) * (ctx.ds ? DS_PRIOR[id] ?? 1 : 1);
     if (!prior) continue;
@@ -312,15 +332,19 @@ export function analyse(th, mIn, ctx) {
   }
   // one hypothesis per reading: the reading is wrong, the features resting on it say nothing, the rest is healthy
   const deps = featureDeps(cycF);
-  const flagged = {};
+  const flagged = {}, warnIds = {};
   for (const c of checks) for (const k of c.fields) {
+    if (c.level === "warn") (warnIds[k] ||= []).push(c.id);
     const lv = c.level === "fault" ? "fault" : VERIFY_WARNINGS.includes(c.id) ? "warn" : null;
     if (lv && (flagged[k] !== "fault")) flagged[k] = lv;
   }
-  const readings = new Set(Object.keys(m).filter((k) => m[k] && fin(m[k].v) && !k.startsWith("s_")));
+  // a hypothesis only for a measured reading that some observed feature rests on, or that a check flagged: a reading
+  // nothing depends on would add a "sensor" share that no observation can confirm or refute
+  const used = new Set(list.flatMap((o) => deps[o.f] || []));
+  const readings = new Set(Object.keys(m).filter((k) => READING_IDS.has(k) && m[k] && fin(m[k].v) && (used.has(k) || flagged[k])));
   for (const k of readings) {
     const lp = Math.log(SENSOR_PRIOR);
-    let ll = lp + (flagged[k] ? Math.log(CHECK_FACTOR[flagged[k]]) : 0);
+    let ll = lp + (flagged[k] ? Math.log(flagged[k] === "warn" && warnIds[k]?.includes("td_after_ds") ? CHECK_FACTOR.tdAfterDs : CHECK_FACTOR[flagged[k]]) : 0);
     const terms = {};
     for (const o of list) {
       const hit = (deps[o.f] || []).includes(k);
@@ -346,7 +370,7 @@ export function analyse(th, mIn, ctx) {
   const faultMass = byCause.reduce((s, h) => s + h.post, 0) || 1;
 
   const describe = (h) => {
-    const fault = h.id === "sensor" ? null : withTraits(h.id, FAULTS[h.id], traits);
+    const fault = h.id === "sensor" ? null : withTraits(h.id, FAULTS[h.id], traits, ctx.type);
     const fit = [], against = [], because = [];
     for (const o of list) {
       if (h.id === "sensor" && (deps[o.f] || []).includes(h.field)) continue;
@@ -391,5 +415,11 @@ export function analyse(th, mIn, ctx) {
     const anyEst = top.because.some((b) => b.est);
     res.confidence = top.p >= 0.6 && top.of >= 3 && !anyEst ? "likely" : top.p >= 0.35 ? "probable" : "possible";
   }
+  // a cold hot gas fits both a starving and a flooding valve: the superheat (suction gas) or the brine ΔT tells them
+  // apart (flooding: superheat near 0 and brine ΔT normal; starving: superheat large, brine ΔT under 1 K, forum S4)
+  res.asks = [];
+  const top3 = (res.causes.length ? res.causes : res.alternatives || []).slice(0, 3).map((c) => c.id);
+  if (top3.includes("txv_starved") && top3.includes("txv_flood") && !fin(f.sh) && !(ctx.type === "MLP" && fin(f.dtb)))
+    res.asks.push({ id: "txv_split", fields: ["imu", ...(ctx.type === "MLP" ? ["lin", "lout"].filter((k) => !(m[k] && fin(m[k].v))) : [])] });
   return res;
 }
