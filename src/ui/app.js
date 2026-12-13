@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.5.3";
+export const VERSION = "0.5.4";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -302,7 +302,7 @@ function renderDiag() {
       (top.id === "sensor" ? sensorHtml(top) : "") +
       `<p class="fit">${esc(t("diag.fit", { n: top.fit, of: top.of }))}${top.against.length ? ". " + esc(t("diag.against", { list: top.against.map((k) => t("fig." + k)).join(", ") })) : ""}</p>` +
       (top.of <= 2 ? `<p class="note">${esc(t("diag.few"))}</p>` : "") +
-      `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p>` +
+      `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(nextStep(ct))}</p>` +
       `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share, name: causeName(c) }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
   }
   h += `<h3>${esc(t("diag.quality"))}</h3>`;
@@ -317,6 +317,14 @@ function renderDiag() {
   if (R.suspects.size) h += `<p class="note">${esc(t("diag.excluded", { fields: [...R.suspects].map(fieldName).join(", ") }))}</p>`;
   h += `<div class="actions"><a class="btn" href="#troubleshoot">${esc(t("diag.toSymptom"))}</a></div>`;
   $("diag").innerHTML = h;
+}
+/** "Check next" of a cause for the chosen unit type: a text, or one per type (MLP, VILP, ILP, PILP), per
+ * heat source ("air" = VILP and ILP) or per heating side ("water" = all but ILP). */
+function nextStep(ct) {
+  const n = ct[2];
+  if (!n || typeof n === "string") return n || "";
+  const air = st.type === "VILP" || st.type === "ILP";
+  return n[st.type] ?? (air ? n.air : undefined) ?? (st.type !== "ILP" ? n.water : undefined) ?? "";
 }
 /** Cause name; a sensor fault names the reading. */
 function causeName(c) {
@@ -499,7 +507,7 @@ function renderSymptom() {
     return;
   }
   const top = cs[0], ct = tr("cause." + top.id);
-  main.innerHTML = `${trail}<div class="card res"><p class="note">${esc(t("sym.top", { p: String(Math.round(top.p * 100)) }))}</p><h2 class="big">${esc(ct[0])}</h2><p>${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p></div>` +
+  main.innerHTML = `${trail}<div class="card res"><p class="note">${esc(t("sym.top", { p: String(Math.round(top.p * 100)) }))}</p><h2 class="big">${esc(ct[0])}</h2><p>${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(nextStep(ct))}</p></div>` +
     `<div class="actions"><a class="btn" href="#analysis">${esc(t("sym.toAnalysis"))}</a><button type="button" class="btn sec" data-back>${esc(t("sym.back"))}</button><button type="button" class="btn sec" data-reset>${esc(t("sym.restart"))}</button></div>`;
 }
 function answer(i) {
