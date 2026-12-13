@@ -1,7 +1,7 @@
 {
   "name": "ThermaSense",
   "short_name": "ThermaSense",
-  "description": "Lämpöpumpun vianmääritys log p-h -kaaviolla / Heat pump fault finder",
+  "description": "Lämpöpumpun analyysi log p-h -kaaviolla / Heat pump analysis",
   "lang": "fi",
   "start_url": "./#analysis",
   "scope": "./",
