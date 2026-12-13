@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.5.5";
+export const VERSION = "0.6.0";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -17,16 +17,19 @@ const ATM = 1.01325;
 let REF = null;
 
 /* ---------- state ---------- */
-/* ds: desuperheater "" (none) | "ds" (desuperheater) | "hot" (superheat pump); valve: "" (not known) | "txv" | "eev" */
-const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto", ds: "", valve: "" };
+/* ex: the loaded example's id, or "s:<id>" for a saved measurement; "" once a value is changed.
+ * saved: measurements saved on this device; cmp: the id of the saved one drawn for comparison.
+ * ds: desuperheater "" (none) | "ds" (desuperheater) | "hot" (superheat pump); valve: "" (not known) | "txv" | "eev" */
+const st = { lang: "fi", type: "MLP", ref: "R407C", lo: "pipe", hi: "t", ex: "undercharge", m: {}, sel: null, fam: null, theme: "auto", ds: "", valve: "", saved: [], cmp: "" };
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme, ds: st.ds, valve: st.valve })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ lang: st.lang, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ex: st.ex, m: st.m, fam: st.fam, theme: st.theme, ds: st.ds, valve: st.valve, saved: st.saved, cmp: st.cmp })); } catch { /* private mode */ }
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && typeof s === "object") {
-      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme", "ds", "valve"]) if (typeof s[k] === "string") st[k] = s[k];
+      for (const k of ["lang", "type", "ref", "lo", "hi", "ex", "theme", "ds", "valve", "cmp"]) if (typeof s[k] === "string") st[k] = s[k];
+      if (Array.isArray(s.saved)) st.saved = s.saved.map(cleanCase).filter(Boolean);
       if (s.m && typeof s.m === "object") st.m = s.m;
       if (s.fam && typeof s.fam === "object") st.fam = s.fam;
       return true;
@@ -45,6 +48,105 @@ function loadExample(id) {
   st.hi = ex.m.hp ? "a" : ex.m.lauh ? "pipe" : st.hi === "pipe" ? "t" : st.hi;
   st.sel = null;
 }
+/* ---------- saved, shared and imported measurements ---------- */
+const SRCS = new Set(["sensor", "own", "none"]);
+/** A measurement from storage, a link or a file, checked: known type, fields and sources only. */
+function cleanCase(x) {
+  if (!x || typeof x !== "object" || !TYPES.includes(x.type) || !x.m || typeof x.m !== "object") return null;
+  const ids = new Set([...FIELDS.map((f) => f.id), "vaiheet"]), m = {};
+  for (const [k, v] of Object.entries(x.m)) {
+    const val = Array.isArray(v) ? { v: v[0], src: v[1] } : v;
+    if (ids.has(k) && val && typeof val.v === "number" && Number.isFinite(val.v) && SRCS.has(val.src)) m[k] = { v: val.v, src: val.src };
+  }
+  const str = (v, d) => (typeof v === "string" ? v.slice(0, 80) : d);
+  return { id: str(x.id, Date.now().toString(36)), name: str(x.name, ""), at: str(x.at, ""), type: x.type, ref: str(x.ref, DEFAULT_REF[x.type]),
+    lo: str(x.lo, "pipe"), hi: str(x.hi, "t"), ds: ["ds", "hot"].includes(x.ds) ? x.ds : "", valve: ["txv", "eev"].includes(x.valve) ? x.valve : "", m };
+}
+const caseOf = (name = "") => ({ name, at: new Date().toISOString(), type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: JSON.parse(JSON.stringify(st.m)) });
+/** Put a measurement into the inputs; returns what was there so that it can be undone. */
+function applyCase(c, ex = "") {
+  const was = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: st.m, ex: st.ex };
+  Object.assign(st, { type: c.type, ref: REF && REF[c.ref] ? c.ref : DEFAULT_REF[c.type], lo: c.lo, hi: c.hi, ds: c.ds || "", valve: c.valve || "", m: JSON.parse(JSON.stringify(c.m)), ex, sel: null });
+  return was;
+}
+/** The core's input and context for another measurement (a saved one), read the same way as the current one. */
+function withCase(c, fn) {
+  const keep = { type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m: st.m };
+  Object.assign(st, { type: c.type, ref: c.ref, lo: c.lo, hi: c.hi, ds: c.ds || "", valve: c.valve || "", m: c.m });
+  try { return fn(); } finally { Object.assign(st, keep); }
+}
+const coreInputFor = (c) => withCase(c, coreInput);
+/* A share link carries the measurement in ?d= as base64url JSON; values as [value, source]. */
+function shareLink() {
+  const m = Object.fromEntries(Object.entries(st.m).filter(([, x]) => hasVal(x)).map(([k, x]) => [k, [x.v, x.src]]));
+  const json = JSON.stringify({ v: 1, type: st.type, ref: st.ref, lo: st.lo, hi: st.hi, ds: st.ds, valve: st.valve, m });
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${location.origin}${location.pathname}?d=${b64}#analysis`;
+}
+function readLink() {
+  const d = new URLSearchParams(location.search).get("d");
+  if (!d) return null;
+  history.replaceState(null, "", location.pathname + (location.hash || "#analysis"));
+  try {
+    const bin = atob(d.replace(/-/g, "+").replace(/_/g, "/"));
+    return cleanCase(JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)))));
+  } catch { return null; }
+}
+let toastT = null;
+/** A short note at the bottom; with undo, a button that calls it. */
+function toast(msg, undo = null) {
+  const el = $("toast"), u = $("toastUndo");
+  $("toastMsg").textContent = msg;
+  u.hidden = !undo;
+  u.textContent = t("io.undo");
+  u.onclick = undo ? () => { el.hidden = true; undo(); } : null;
+  el.hidden = false;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => { el.hidden = true; }, undo ? 9000 : 4000);
+}
+function saveDialog() {
+  const d = new Date(), name = `${d.toLocaleDateString(getLang() === "fi" ? "fi-FI" : "en-GB")} ${d.toLocaleTimeString(getLang() === "fi" ? "fi-FI" : "en-GB", { hour: "2-digit", minute: "2-digit" })} · ${st.type}`;
+  $("howBody").innerHTML = `<h2 class="dlgh">${esc(t("io.saveTitle"))}<button type="button" class="x" data-close aria-label="${esc(t("chart.close"))}">×</button></h2>` +
+    `<form id="saveForm" method="dialog"><label class="field"><span>${esc(t("io.name"))}</span><input id="saveName" maxlength="80" value="${esc(name)}"></label><p class="note">${esc(t("io.saveHint"))}</p>` +
+    `<div class="actions"><button type="submit" class="btn">${esc(t("io.save"))}</button><button type="button" class="btn sec" data-close>${esc(t("io.cancel"))}</button></div></form>`;
+  $("howDlg").showModal();
+  $("saveName").select();
+  $("saveForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const c = { id: Date.now().toString(36), ...caseOf($("saveName").value.trim() || name) };
+    st.saved = [c, ...st.saved].slice(0, 50);
+    st.ex = "s:" + c.id;
+    save(); $("howDlg").close(); renderSetup(); toast(t("io.savedOk"));
+  });
+}
+function exportFile() {
+  const cur = st.ex.startsWith("s:") ? st.saved.find((x) => "s:" + x.id === st.ex) : null;
+  const data = { app: "ThermaSense", version: VERSION, ...caseOf(cur?.name || "") };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+  a.download = `thermasense-${st.type}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function importFile(file) {
+  try {
+    const c = cleanCase(JSON.parse(await file.text()));
+    if (!c) throw new Error("bad");
+    const was = applyCase(c);
+    save(); route();
+    toast(t("io.imported"), () => { applyCase(was, was.ex); save(); route(); });
+  } catch { toast(t("io.importFail")); }
+}
+async function copyLink() {
+  const url = shareLink();
+  try { await navigator.clipboard.writeText(url); toast(t("io.copied")); }
+  catch {
+    $("howBody").innerHTML = `<h2 class="dlgh">${esc(t("io.link"))}<button type="button" class="x" data-close aria-label="${esc(t("chart.close"))}">×</button></h2><p>${esc(t("io.copyFail"))}</p><input class="linkbox" readonly value="${esc(url)}">`;
+    $("howDlg").showModal();
+    $("howBody").querySelector("input").select();
+  }
+}
+
 /** Measurements for the core: only fields of this unit type, pressures to bar(a). */
 const phases = () => (st.m.vaiheet?.v === 1 ? 1 : st.m.vaiheet?.v === 3 ? 3 : st.type === "ILP" ? 1 : 3);
 /** Fields shown for this unit type and number of phases. */
@@ -99,7 +201,11 @@ function applyTheme() {
   if (!THEMES.includes(st.theme)) st.theme = "auto";
   document.documentElement.style.colorScheme = st.theme === "auto" ? "" : st.theme;
   const b = $("themeBtn");
-  b.textContent = { auto: "◐", light: "☀", dark: "☾" }[st.theme];
+  // drawn icons: the ◐ ☀ ☾ characters are missing from the fonts and fall back unevenly
+  const g = { auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/>',
+    light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+    dark: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>' }[st.theme];
+  b.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${g}</svg>`;
   b.title = t("app.theme_" + st.theme);
   b.setAttribute("aria-label", t("app.theme_" + st.theme));
 }
@@ -118,16 +224,22 @@ function applyTexts() {
 function renderSetup() {
   $("selRef").innerHTML = REFRIGERANTS.map((k) => `<option ${k === st.ref ? "selected" : ""}>${k}</option>`).join("");
   $("segType").innerHTML = TYPES.map((k) => `<button type="button" aria-pressed="${k === st.type}" data-type="${k}" title="${esc(t("types." + k))}">${k}</button>`).join("");
-  const exs = EXAMPLES.filter((e) => e.type === st.type);
-  $("selEx").innerHTML = `<option value="">${esc(t("setup.own"))}</option>` + exs.map((e) => `<option value="${e.id}" ${e.id === st.ex ? "selected" : ""}>${esc(t("ex." + e.id))}</option>`).join("");
+  const exs = EXAMPLES.filter((e) => e.type === st.type), opt = (v, txt) => `<option value="${esc(v)}" ${v === st.ex ? "selected" : ""}>${esc(txt)}</option>`;
+  $("selEx").innerHTML = `<option value="">${esc(t("setup.own"))}</option>` +
+    (st.saved.length ? `<optgroup label="${esc(t("io.saved"))}">${st.saved.map((s) => opt("s:" + s.id, s.name + (s.type !== st.type ? ` (${s.type})` : ""))).join("")}</optgroup>` : "") +
+    `<optgroup label="${esc(t("io.examples"))}">${exs.map((e) => opt(e.id, t("ex." + e.id))).join("")}</optgroup>`;
+  if (st.cmp && !st.saved.some((s) => s.id === st.cmp)) st.cmp = "";
+  $("cmpLbl").hidden = !st.saved.length;
+  $("selCmp").innerHTML = `<option value="">${esc(t("io.cmpNone"))}</option>` + st.saved.map((s) => `<option value="${esc(s.id)}" ${s.id === st.cmp ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  $("delSaved").hidden = !st.ex.startsWith("s:");
 }
 
 let R = null, XY = null, P2S = null;
 /* A picked spot on the chart (phexplain.js): mouse hover previews, a click or tap locks, × or Esc clears. */
 let phSel = null, phLock = false, big = false;
-/* Line families on the chart: the user's choice, else isotherms, isentropes and quality lines (narrow: isotherms). */
+/* Line families on the chart: the user's choice, else isotherms only (the rest are a tap away). */
 const FAMS = ["iso", "ise", "isd", "qual"];
-const famOf = () => st.fam || ((($("mainChart").clientWidth || 600) < 520) ? { iso: true } : { iso: true, ise: true, qual: true });
+const famOf = () => st.fam || { iso: true };
 /* Normal and clearly abnormal limits of the figures: [ok from, ok to, bad below, bad above]. */
 const LIM = { dsEff: [0.5, 1, 0.3, 1.1], sh: [3, 10, 1.5, 14], sc: [2, 8, 0.8, 12], dsh: [15, 40, 10, 50], dtw: [4, 10, 2.5, 12], dtb: [2, 5, 1.2, 6], dti: [14, 26, 10, 30], dta: [15, 26, 12, 28], eta: [0.38, 0.6, 0.3, 0.7], iUnb: [0, 10, -1, 15] };
 const dshLim = (f) => { const tr = ctxOf().traits; return [limitOf(RULES.find((r) => r.id === "dsh_low"), f, tr), limitOf(RULES.find((r) => r.id === "dsh_high"), f, tr)]; };
@@ -145,6 +257,11 @@ function renderAnalysis() {
   const th = REF[st.ref];
   R = analyse(th, coreInput(), ctxOf());
   const c = R.cyc, svg = $("mainChart");
+  // a saved measurement for comparison: drawn only when it is of the same unit type and refrigerant
+  const cmpC = st.cmp ? st.saved.find((s) => s.id === st.cmp) : null, same = cmpC && cmpC.type === st.type && cmpC.ref === st.ref;
+  const RC = same ? withCase(cmpC, () => analyse(th, coreInput(), ctxOf())) : null;
+  $("lgCmp").hidden = !RC?.cyc;
+  $("lgCmpName").textContent = cmpC ? t("cmp.lg") + ": " + cmpC.name : "";
   if (!c) {
     svg.innerHTML = "";
     svg.removeAttribute("height");
@@ -156,6 +273,7 @@ function renderAnalysis() {
     $("phinfo").hidden = true;
     $("chartTools").hidden = true;
     $("phtab").innerHTML = "";
+    $("cmpTab").innerHTML = "";
     $("resCard").hidden = true;
     XY = null;
   } else {
@@ -186,11 +304,12 @@ function renderAnalysis() {
     const below = $("phinfo").offsetHeight + 20;
     const bars = big ? 0 : document.querySelector(".top").offsetHeight + (getComputedStyle(document.querySelector(".bnav")).display === "none" ? 0 : document.querySelector(".bnav").offsetHeight);
     const room = window.innerHeight - bars - below - (big ? $("chartWrap").getBoundingClientRect().top + $("chartCard").scrollTop : 8);
-    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel, p2s: P2S, H: big ? Math.max(300, room) : 0, maxH: Math.max(300, room) });
+    XY = drawPH(svg, { id: "m", th, cycle: c.pts, ghost: R.ghost, ann, bands, levels, fam, interactive: true, sel: st.sel, p2s: P2S, cmp: RC?.cyc?.pts, H: big ? Math.max(300, room) : 0, maxH: Math.max(300, room) });
     explain(XY, c, P2S, phSel, svg, $("phinfo"));
     $("phtab").innerHTML = pointTable(c, P2S);
     $("famChips").innerHTML = FAMS.map((k) => `<button type="button" class="chip f-${k}${fam[k] ? " on" : ""}" data-fam="${k}" aria-pressed="${!!fam[k]}" data-tip="${esc(t("tip.fam_" + k))}">${esc(t("chart.fam_" + k))}</button>`).join("");
     renderFigs(c);
+    $("cmpTab").innerHTML = cmpC ? cmpTable(c, RC?.cyc, cmpC) : "";
   }
   renderDiag();
   renderDerived();
@@ -214,6 +333,21 @@ function holdHeight() {
   fc.style.maxHeight = side ? $("chartCard").getBoundingClientRect().height + "px" : "";
 }
 
+/** Key figures now and in the compared save, with the difference. */
+function cmpTable(c, k, s) {
+  if (!k) return `<p class="note">${esc(t("cmp.other"))}</p>`;
+  const m = coreInput(), mk = coreInputFor(s), raw = (mm, a, b) => (mm[a] && mm[b] ? mm[a].v - mm[b].v : NaN);
+  const src = st.type === "MLP" ? ["dtb", "lin", "lout"] : st.type === "PILP" ? ["dta", "poisto", "jate"] : st.type === "ILP" ? ["dti", "puhallus", "huone"] : null;
+  const rows = [["fig.te", c.t0, k.t0, "°C"], ["fig.tc", c.tcM, k.tcM, "°C"], ["fig.sh", c.f.sh, k.f.sh, "K"], ["fig.sc", c.f.sc, k.f.sc, "K"], ["fig.dsh", c.f.dsh, k.f.dsh, "K"],
+    ...(st.type !== "ILP" ? [["fig.dtw", raw(m, "meno", "paluu"), raw(mk, "meno", "paluu"), "K"]] : []),
+    ...(src ? [["fig." + src[0], raw(m, src[1], src[2]), raw(mk, src[1], src[2]), "K"]] : []),
+    ["fig.copCycle", c.f.copCycle, k.f.copCycle, ""], ["fig.cop", c.f.cop, k.f.cop, ""], ["fig.q", c.f.q, k.f.q, "kW"], ["fig.pEl", c.f.pEl, k.f.pEl, "kW"]]
+    .filter((r) => Number.isFinite(r[1]) || Number.isFinite(r[2]));
+  const d = (v) => (Math.abs(v) >= 20 ? 0 : 1), sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±");
+  return `<table class="cmptab"><caption><i class="cm"></i>${esc(t("cmp.title"))}</caption><thead><tr><th></th><th>${esc(t("cmp.now"))}</th><th>${esc(s.name)}</th><th>${esc(t("cmp.diff"))}</th></tr></thead><tbody>` +
+    rows.map(([key, a, b, u]) => { const x = a - b; return `<tr><th>${esc(t(key))}</th><td>${fmt(a, d(a))}</td><td>${fmt(b, d(b))}</td><td>${Number.isFinite(x) ? sign(x) + fmt(Math.abs(x), d(x)) + (u ? " " + (u === "°C" ? "K" : u) : "") : "–"}</td></tr>`; }).join("") +
+    `</tbody></table>`;
+}
 function renderFigs(c) {
   const f = c.f, e = c.est;
   const info = figInfo(c);
@@ -226,8 +360,7 @@ function renderFigs(c) {
       : `<div class="fig ${stat(k, judged, f)} ${est ? "est" : ""}">${inner}</div>`;
   };
   $("figs").innerHTML =
-    `<div class="fig ${c.lo.est ? "est" : ""}"><b>${fmt(c.t0)} °C</b><span>${esc(t("fig.te"))} · ${fmt(c.p1, 2)} bar(a)</span></div>` +
-    `<div class="fig ${c.hi.est ? "est" : ""}"><b>${fmt(c.tcM)} °C</b><span>${esc(t("fig.tc"))} · ${fmt(c.p2, 1)} bar(a)</span></div>` +
+    // Te and Tc are not repeated here: the evaporation / condensation rows and the chart show them
     fig("sh", f.sh, "K") + fig("sc", f.sc, "K") + fig("dsh", f.dsh, "K", 0) + fig("dtw", raw("meno", "paluu"), "K", 1, e.dtw, f.dtw) + fig("dtb", raw("lin", "lout"), "K", 1, e.dtb, f.dtb) + fig("dti", raw("puhallus", "huone"), "K", 0, e.dti, f.dti) + fig("dta", raw("poisto", "jate"), "K", 1, e.dta, f.dta) +
     fig("dsEff", f.dsEff, "", 2) + fig("q", f.q, "kW") + fig("qDs", f.qDs, "kW") + fig("pEl", f.pEl, "kW", 2) + fig("iUnb", f.iUnb, "%", 0) + fig("pr", f.pr, "", 1);
   renderCop(c);
@@ -279,7 +412,7 @@ function copInfo(c) {
   }
   if (Number.isFinite(f.copCycle)) {
     const [h1, h2, h3] = [c.pts[0].h, c.pts[1].h, c.pts[2].h];
-    out.copCycle = { v: f.copCycle, msg: t("figx.copCycle"), calc: `(h2 − h3) / (h2 − h1) = (${n(h2, 0)} − ${n(h3, 0)}) / (${n(h2, 0)} − ${n(h1, 0)}) = ${n(f.copCycle)}` };
+    out.copCycle = { v: f.copCycle, msg: t("figx.copCycle") + " " + t("figx.note"), calc: `(h2 − h3) / (h2 − h1) = (${n(h2, 0)} − ${n(h3, 0)}) / (${n(h2, 0)} − ${n(h1, 0)}) = ${n(f.copCycle)}` };
   }
   if (Number.isFinite(f.cop)) out.cop = { v: f.cop, msg: t("figx.cop"), calc: `${n(f.q)} kW / ${n(f.q / f.cop, 2)} kW = ${n(f.cop)}` };
   if (Number.isFinite(f.eta)) out.eta = { v: f.eta, msg: t("figx.eta"), calc: `${n(f.cop)} / ${n(f.copExp)} × ${n(0.5)} = ${n(f.eta, 2)}` };
@@ -297,15 +430,14 @@ function renderCop(c) {
   };
   const o = copOpen && (info[copOpen] || figInfo(c)[copOpen]);
   $("cops").innerHTML = `<div class="figs">${keys.map(chip).join("")}</div>` +
-    (o ? `<p class="copinfo"><b>${esc(t("fig." + copOpen))}:</b> ${esc(o.msg)}<br><code>${esc(o.calc)}</code></p>` : "") +
-    (info.copCycle ? `<p class="note">${esc(t("figx.note"))}</p>` : "");
+    (o ? `<p class="copinfo"><b>${esc(t("fig." + copOpen))}:</b> ${esc(o.msg)}<br><code>${esc(o.calc)}</code></p>` : "");
 }
 
 const fieldName = (id) => (tr("field." + id) || [id])[0];
 function renderDiag() {
   let h = "";
   if (!R.cyc0 && !R.causes.length) h = `<p>${esc(t("diag.noData"))}</p>`;
-  else if (R.healthy) h = `<h2>${esc(t("diag.healthy"))}</h2><p>${esc(t("diag.healthyText"))}</p><span class="badge ok">${esc(t("diag.healthyBadge"))}</span>`;
+  else if (R.healthy) h = `<h2>${esc(t("diag.healthy"))}</h2><p>${esc(t("diag.healthyText"))}</p>`;
   else {
     const top = R.causes[0], ct = tr("cause." + top.id);
     const rules = top.because.filter((b) => b.id);
@@ -314,7 +446,7 @@ function renderDiag() {
       (top.id === "sensor" ? sensorHtml(top) : "") +
       `<p class="fit">${esc(t("diag.fit", { n: top.fit, of: top.of }))}${top.against.length ? ". " + esc(t("diag.against", { list: top.against.map((k) => t("fig." + k)).join(", ") })) : ""}</p>` +
       (top.of <= 2 ? `<p class="note">${esc(t("diag.few"))}</p>` : "") +
-      `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p>` +
+      `<p class="lead">${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(nextStep(ct))}</p>` +
       `<h3>${esc(t("diag.candidates"))}</h3>` + candidates(R.causes.map((c) => ({ id: c.id, p: c.share, name: causeName(c) }))) + `<p class="note">${esc(t("diag.shareNote"))}</p>`;
   }
   h += `<h3>${esc(t("diag.quality"))}</h3>`;
@@ -327,8 +459,22 @@ function renderDiag() {
     }).join("")
     : `<span class="badge ok" data-tip="${esc(t("tip.sensorsOk"))}">${esc(t("diag.sensorsOk"))}</span>`;
   if (R.suspects.size) h += `<p class="note">${esc(t("diag.excluded", { fields: [...R.suspects].map(fieldName).join(", ") }))}</p>`;
-  h += `<div class="actions"><a class="btn" href="#troubleshoot">${esc(t("diag.toSymptom"))}</a></div>`;
+  h += `<div class="actions"><button type="button" class="btn" data-tosym>${esc(t("diag.toSymptom"))}</button></div>`;
   $("diag").innerHTML = h;
+  // one line above the chart: the result at a glance, a tap scrolls to the diagnosis
+  const sl = $("sumLine"), top = R.causes[0];
+  sl.hidden = !(R.healthy || (top && (R.cyc0 || R.causes.length)));
+  sl.className = "sumline " + (R.healthy ? "ok" : "bad");
+  sl.innerHTML = R.healthy ? `<b>${esc(t("sum.healthy"))}</b>` : top ? `${esc(t("diag." + R.confidence))}: <b>${esc(causeName(top))}</b> <span>${Math.round(top.share * 100)} %</span>` : "";
+  sl.setAttribute("aria-label", sl.textContent + " · " + t("sum.go"));
+}
+/** "Check next" of a cause for the chosen unit type: a text, or one per type (MLP, VILP, ILP, PILP), per
+ * heat source ("air" = VILP and ILP) or per heating side ("water" = all but ILP). */
+function nextStep(ct) {
+  const n = ct[2];
+  if (!n || typeof n === "string") return n || "";
+  const air = st.type === "VILP" || st.type === "ILP";
+  return n[st.type] ?? (air ? n.air : undefined) ?? (st.type !== "ILP" ? n.water : undefined) ?? "";
 }
 /** Cause name; a sensor fault names the reading. */
 function causeName(c) {
@@ -492,16 +638,32 @@ function showHow(id) {
 }
 
 /* ---------- symptom view ---------- */
-const sy = { sym: null, node: null, trail: [], hist: [], sc: {} };
+/* seed: the analysis candidates when the walk was opened from the analysis; they are added to the symptom's prior. */
+const sy = { sym: null, node: null, trail: [], hist: [], sc: {}, seed: null };
+const SEED_W = 3;
+/** What the analysis already knows about a question's measurement: the reading and the figure it feeds. */
+const HOW_FIG = { lout: ["dtb", "lin", "lout"], lin: ["dtb", "lin", "lout"], meno: ["dtw", "meno", "paluu"], paluu: ["dtw", "meno", "paluu"], neste: ["sc"], td: ["dsh"], lauh: ["tc"], taaj: [] };
+function fromAnalysis(id) {
+  if (!id || !R) return "";
+  const out = [], x = st.m[id], f = FIELDS.find((y) => y.id === id), c = R.cyc;
+  if (hasVal(x) && x.src !== "none") out.push(`${fieldName(id)} ${fmt(x.v, 1)} ${f?.unit === "bar" ? "bar" : f?.unit || "°C"}`);
+  const g = HOW_FIG[id];
+  if (g && c) {
+    const m = coreInput(), v = g.length === 3 ? (m[g[1]] && m[g[2]] ? m[g[1]].v - m[g[2]].v : NaN) : g[0] === "tc" ? c.tcM : c.f[g[0]];
+    if (Number.isFinite(v)) out.push(`${t(g[0] === "tc" ? "fig.tc" : "fig." + g[0])} ${fmt(v, 1)} ${g[0] === "tc" ? "°C" : "K"}`);
+  }
+  return out.length ? t("sym.fromAnalysis", { list: out.join(" · ") }) : "";
+}
 function symShares() {
   const a = Object.entries(sy.sc).map(([k, v]) => [k, Math.max(v, 0.05)]), tot = a.reduce((s, x) => s + x[1], 0);
   return a.map(([id, v]) => ({ id, p: v / tot })).sort((x, y) => y.p - x.p);
 }
 function renderSymptom() {
   const main = $("symMain"), side = $("symSide");
+  side.hidden = !sy.sym && !sy.seed;
   if (!sy.sym) {
     main.innerHTML = `<h2>${esc(t("sym.title"))}</h2><p class="qhint">${esc(t("sym.intro"))}</p><div class="sym">${symptomsFor(st.type).map((s) => { const [a, b] = tr("sym." + s.id); return `<button type="button" data-sym="${s.id}"><b>${esc(a)}</b><span>${esc(b)}</span></button>`; }).join("")}</div>`;
-    side.innerHTML = `<h2>${esc(t("sym.howTitle"))}</h2><ol>${tr("sym.how").map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
+    side.innerHTML = sy.seed ? `<h2>${esc(t("sym.seedTitle"))}</h2>${candidates(sy.seed)}<p class="note">${esc(t("sym.seedNote"))}</p><button type="button" class="lnk" data-unseed>${esc(t("sym.unseed"))}</button>` : "";
     return;
   }
   const trailText = ([node, i]) => (i === "skip" ? t("sym.trailNo", { q: tr("q." + node)[0].replace(/\?$/, "") }) : tr("q." + node)[2 + i][0]);
@@ -509,14 +671,14 @@ function renderSymptom() {
   side.innerHTML = `<h2>${esc(t(sy.node === "end" ? "sym.final" : "sym.now"))}</h2>${candidates(cs)}<p class="note">${esc(t("diag.shareNote"))}</p>`;
   if (sy.node !== "end") {
     const n = NODES[sy.node], q = tr("q." + sy.node), answers = q.slice(2);
-    main.innerHTML = `<div class="steps">${[0, 1, 2, 3, 4].map((i) => `<i class="${i <= sy.trail.length ? "on" : ""}"></i>`).join("")}</div>${trail}<p class="q">${esc(q[0])}</p>${q[1] ? `<p class="qhint">${esc(q[1])}</p>` : ""}` +
+    main.innerHTML = `<div class="steps">${[0, 1, 2, 3, 4].map((i) => `<i class="${i <= sy.trail.length ? "on" : ""}"></i>`).join("")}</div>${trail}<p class="q">${esc(q[0])}</p>${q[1] ? `<p class="qhint">${esc(q[1])}</p>` : ""}${fromAnalysis(n.how) ? `<p class="known">${esc(fromAnalysis(n.how))}</p>` : ""}` +
       `<div class="ans">${answers.map((a, i) => `<button type="button" data-ans="${i}">${esc(a[0])}${a[1] ? `<small>${esc(a[1])}</small>` : ""}</button>`).join("")}` +
       `<button type="button" data-ans="skip">${esc(t("sym.noMeas"))}<small>${esc(t(n.how ? "sym.noMeasHow" : "sym.noMeasSkip"))}</small></button></div>` +
       `<div class="actions"><button type="button" class="btn sec" data-back>${esc(t("sym.back"))}</button><button type="button" class="btn sec" data-reset>${esc(t("sym.restart"))}</button></div>`;
     return;
   }
   const top = cs[0], ct = tr("cause." + top.id);
-  main.innerHTML = `${trail}<div class="card res"><p class="note">${esc(t("sym.top", { p: String(Math.round(top.p * 100)) }))}</p><h2 class="big">${esc(ct[0])}</h2><p>${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(ct[2])}</p></div>` +
+  main.innerHTML = `${trail}<div class="card res"><p class="note">${esc(t("sym.top", { p: String(Math.round(top.p * 100)) }))}</p><h2 class="big">${esc(ct[0])}</h2><p>${esc(ct[1])}</p><p><b>${esc(t("sym.next"))}:</b> ${esc(nextStep(ct))}</p></div>` +
     `<div class="actions"><a class="btn" href="#analysis">${esc(t("sym.toAnalysis"))}</a><button type="button" class="btn sec" data-back>${esc(t("sym.back"))}</button><button type="button" class="btn sec" data-reset>${esc(t("sym.restart"))}</button></div>`;
 }
 function answer(i) {
@@ -557,7 +719,7 @@ function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "analysis";
   document.querySelectorAll("[data-view]").forEach((s) => { s.hidden = s.id !== "v-" + v; });
   document.querySelectorAll("a[data-v]").forEach((a) => (a.dataset.v === v ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  if (v === "analysis") { renderSetup(); renderFields(); renderAnalysis(); }
+  if (v === "analysis") { sy.seed = null; renderSetup(); renderFields(); renderAnalysis(); }
   if (v === "troubleshoot") renderSymptom();
   if (v === "about") renderAbout();
 }
@@ -600,6 +762,9 @@ function tips() {
 
 function bind() {
   tips();
+  // the share and export menu closes on a click elsewhere or Esc
+  document.addEventListener("pointerdown", (e) => { if ($("ioMenu").open && !e.target.closest("#ioMenu")) $("ioMenu").open = false; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("ioMenu").open) { $("ioMenu").open = false; $("ioMenu").querySelector("summary").focus(); } });
   document.addEventListener("click", (e) => {
     const b = e.target.closest("button,[data-pt]");
     if (!b) return;
@@ -631,16 +796,49 @@ function bind() {
     else if (b.id === "popX") { st.sel = null; $("pop").hidden = true; renderAnalysis(); }
     else if (b.id === "themeBtn") { st.theme = THEMES[(THEMES.indexOf(st.theme) + 1) % THEMES.length]; save(); applyTheme(); }
     else if (b.id === "langBtn") { st.lang = getLang() === "fi" ? "en" : "fi"; setLang(st.lang); save(); applyTexts(); route(); }
-    else if (b.id === "clearBtn") { st.m = {}; st.ex = ""; st.sel = null; $("pop").hidden = true; save(); route(); }
-    else if (d.sym) { const s = SYMPTOMS.find((x) => x.id === d.sym); Object.assign(sy, { sym: s.id, node: s.start, trail: [], hist: [], sc: { ...s.prior } }); renderSymptom(); scrollTo({ top: 0 }); }
+    else if (b.id === "clearBtn") {
+      const was = { m: st.m, ex: st.ex };
+      st.m = {}; st.ex = ""; st.sel = null; $("pop").hidden = true; save(); route();
+      toast(t("io.cleared"), () => { st.m = was.m; st.ex = was.ex; save(); route(); });
+    }
+    else if (d.sym) { const s = SYMPTOMS.find((x) => x.id === d.sym); const sc = { ...s.prior };
+      for (const x of sy.seed || []) sc[x.id] = (sc[x.id] || 0) + SEED_W * x.p;
+      Object.assign(sy, { sym: s.id, node: s.start, trail: [], hist: [], sc }); renderSymptom(); scrollTo({ top: 0 }); }
     else if (d.ans !== undefined) answer(d.ans === "skip" ? "skip" : +d.ans);
     else if ("back" in d) back();
     else if ("reset" in d) { sy.sym = null; renderSymptom(); }
+    else if ("unseed" in d) { sy.seed = null; renderSymptom(); }
+    else if ("tosym" in d) {
+      sy.seed = R?.causes?.length && !R.healthy ? R.causes.slice(0, 5).map((c) => ({ id: c.id, p: c.share })) : null;
+      sy.sym = null; location.hash = "#troubleshoot";
+    }
+    else if (b.id === "sumLine") $("diag").scrollIntoView({ behavior: "smooth", block: "start" });
+    else if (b.id === "saveBtn") saveDialog();
+    else if (d.io) {
+      $("ioMenu").open = false;
+      if (d.io === "link") copyLink();
+      else if (d.io === "export") exportFile();
+      else if (d.io === "import") $("importFile").click();
+      else if (d.io === "print") window.print();
+      else if (d.io === "del") {
+        const i = st.saved.findIndex((s) => "s:" + s.id === st.ex);
+        if (i < 0) return;
+        const [gone] = st.saved.splice(i, 1);
+        st.ex = ""; if (st.cmp === gone.id) st.cmp = ""; save(); route();
+        toast(t("io.deleted"), () => { st.saved.splice(i, 0, gone); st.ex = "s:" + gone.id; save(); route(); });
+      }
+    }
   });
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (el.id === "selRef") { st.ref = el.value; save(); renderFields(); renderAnalysis(); }
-    else if (el.id === "selEx") { if (el.value) { loadExample(el.value); save(); route(); } }
+    else if (el.id === "selEx") {
+      const s = el.value.startsWith("s:") && st.saved.find((x) => "s:" + x.id === el.value);
+      if (s) { applyCase(s, el.value); save(); route(); }
+      else if (el.value) { loadExample(el.value); save(); route(); }
+    }
+    else if (el.id === "selCmp") { st.cmp = el.value; save(); renderAnalysis(); }
+    else if (el.id === "importFile") { if (el.files[0]) importFile(el.files[0]); el.value = ""; }
     else if (el.dataset.kind) { st[el.dataset.kind] = el.value; st.ex = ""; save(); renderFields(); renderAnalysis(); }
     else if (el.dataset.f) {
       const x = parse(el.value), k = el.dataset.f;
@@ -696,7 +894,16 @@ export async function start() {
   REF = await loadRefrigerants();
   if (!REF[st.ref]) st.ref = DEFAULT_REF[st.type] || "R407C";
   if (!had) loadExample("undercharge");
+  const shared = readLink();
+  let undoShared = null;
+  if (shared) { const was = applyCase(shared); undoShared = () => { applyCase(was, was.ex); save(); route(); }; save(); }
   bind();
   route();
+  if (undoShared) toast(t("io.loaded"), undoShared);
+  // printing: a header line with the date, unit type, refrigerant and the save's name
+  addEventListener("beforeprint", () => {
+    const cur = st.ex.startsWith("s:") ? st.saved.find((x) => "s:" + x.id === st.ex) : null;
+    $("printHead").textContent = `ThermaSense ${VERSION} · ` + t("io.printHead", { date: new Date().toLocaleString(getLang() === "fi" ? "fi-FI" : "en-GB"), type: t("types." + st.type), ref: st.ref }) + (cur ? " · " + cur.name : "");
+  });
   document.body.classList.remove("loading");
 }
