@@ -26,6 +26,7 @@ export const CAUSES = {
   overcharge: {},
   compressor: {},
   condenser_fouling: {},
+  desuperheater_fouling: {},
   evaporator_fouling: {},
   sensor: {},
   pressure_switch: {},
@@ -73,6 +74,9 @@ export const RULES = [
   { id: "eta_low", f: "eta", dir: "below", lim: 0.3, src: "vianhaku 3.2" },
   // three-phase current unbalance (max − min) / mean: above about 10 % a winding, contact, fuse or soft starter fault
   { id: "iunb_high", f: "iUnb", dir: "above", lim: 10, src: "NEMA MG 1; vianhaku cop5" },
+  // desuperheater: share of the possible cooling of the hot gas (cycle.js). Below 0.3 it hardly cools the gas:
+  // scale or magnetite in it, or its water not flowing (physics; SWEP; forum C28)
+  { id: "ds_eff_low", f: "dsEff", dir: "below", lim: 0.3, src: "fysiikka, SWEP, C28" },
   { id: "appr_cond_high", f: "apprCond", dir: "above", lim: 6, src: "vianhaku 3.1" },
   { id: "appr_evap_high", f: "apprEvap", dir: "above", lim: 8, src: "vianhaku 3.1" },
   // air evaporator: the expected approach at the compressor speed + 4 K (14 K at 60 Hz or with no speed, 11 K at
@@ -118,6 +122,11 @@ export const FAULTS = {
     dtw: "+++", dti: "+++", dsh: "+", td: "+0", apprCond: "+0", sc: "+0" } },
   condenser_fouling: { prior: 0.04, src: "general", ref: "vianhaku 2, 3.1", fp: {
     apprCond: "+++", dsh: "+0", td: "+0", sc: "-0", eta: "-0" } },
+  // only with a desuperheater (ctx.ds): it hardly cools the hot gas, so the condenser takes the superheat too
+  // and condenses a little higher. Scale from hard water (its walls run 80–100 °C, SWEP: scale seldom below 65 °C),
+  // magnetite or sludge from the tank, or its water flow stopped (forum C28: blocked by sludge, back-flushed)
+  desuperheater_fouling: { prior: 0.05, src: "phys", ds: true, ref: "C28; SWEP; fysiikka", fp: {
+    dsEff: "---", apprCond: "+0", dsh: "+0" } },
   brine_flow: { prior: 0.08, src: "multi", ref: "S4; vianhaku 2; lampopumput.info 6", fp: {
     dtb: "+++", dsh: "+", td: "+0", sh: "+0", apprEvap: "+0", apprAir: "+",
     // exhaust air: the small air flow is cooled far below the room air, close to the evaporating temperature
@@ -157,6 +166,10 @@ const TYPE_PRIOR = {
   // dusty coil dominate (lampopumput.info: 19 exhaust air cases, none a refrigerant leak)
   PILP: { brine_flow: 1.8, evaporator_fouling: 1.5, undercharge: 0.6 },
 };
+/** A desuperheater changes how common the faults are: it is the hottest heat exchanger and is often on tank or
+ *  tap water, and these units have long served in Finland (forum C14, C28, S12: magnetite in the condenser and
+ *  hoses; Tero's experience: fouled exchangers are common in superheat pumps). */
+const DS_PRIOR = { condenser_fouling: 1.5 };
 /** Prior of one reading being wrong (forum: sensor faults are about a tenth of the cases). */
 const SENSOR_PRIOR = 0.015;
 /** Bayes factor for a sensor hypothesis from the plausibility checks on its reading. */
@@ -164,10 +177,10 @@ const CHECK_FACTOR = { fault: 60, warn: 2.5 };
 /** Smallest likelihood ratio against a healthy unit before any fault is named. */
 const MIN_LR = 3;
 /** Plausibility warnings that ask for a check reading: they make a sensor fault a candidate. */
-export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme", "energy_balance"];
+export const VERIFY_WARNINGS = ["brine_in_warm", "dtb_extreme", "dtw_extreme", "energy_balance", "td_after_ds"];
 
 /** Smallest margin that counts as clearly past a limit, in the feature's own unit. */
-const MIN_MARGIN = { eta: 0.02, pr: 0.2, iUnb: 3 };
+const MIN_MARGIN = { eta: 0.02, pr: 0.2, iUnb: 3, dsEff: 0.05 };
 export const limitOf = (rule, f, traits) => (typeof rule.lim === "function" ? rule.lim(f, traits || {}) : rule.lim);
 
 const fin = Number.isFinite;
@@ -222,6 +235,7 @@ function featureDeps(cyc) {
     dtw: ["meno", "paluu"], dtb: ["lin", "lout"], dti: ["puhallus", "huone"], dta: ["poisto", "jate"],
     sucMinusBrine: ["imu", "lin"], iUnb: ["virta1", "virta2", "virta3"],
     eta: ["virtaus", "teho", "virta", "virta1", "virta2", "virta3", "jannite", "meno", "paluu", ...(cyc?.copBasis?.fluid ? ["lin", "ulko", "puhallus", "poisto", "jate"] : [...H, ...L])],
+    dsEff: ["td", "tdj", "tvi", ...H],
     apprCond: ["meno", ...H], apprEvap: ["lout", ...L], apprAir: ["ulko", ...L], apprExh: ["jate", ...L], apprExhIn: ["poisto", ...L],
   };
 }
@@ -243,6 +257,17 @@ function predictReading(k, m, cyc, ctx) {
     case "hoyr": return ctx.type === "MLP" ? v("lout") - 4 : ctx.type === "PILP" ? (fin(v("jate")) ? v("jate") - 6 : v("poisto") - 27) : v("ulko") - 10;
     default: return NaN;
   }
+}
+
+/** Traits from the unit choices of the analysis view: a superheat pump (ds "hot") runs a hot discharge by design
+ *  (95–105 °C, forum S6 and maalampofoorumi notes), and the expansion valve type decides whether the superheat
+ *  tells the charge (presets.js). */
+export function unitTraits({ ds = "", valve = "" } = {}) {
+  const t = {};
+  if (ds === "hot") t.tdHot = true;
+  if (valve === "eev") t.eev = true;
+  if (valve === "txv") t.txv = true;
+  return t;
 }
 
 /** Complete analysis: cycle, plausibility, observations and every fault hypothesis ranked. */
@@ -276,7 +301,8 @@ export function analyse(th, mIn, ctx) {
   const tp = TYPE_PRIOR[ctx.type] || {};
   for (const [id, fault0] of Object.entries(FAULTS)) {
     const fault = withTraits(id, fault0, traits);
-    const prior = fault.prior * (tp[id] ?? 1);
+    if (fault.ds && !ctx.ds) continue;
+    const prior = fault.prior * (tp[id] ?? 1) * (ctx.ds ? DS_PRIOR[id] ?? 1 : 1);
     if (!prior) continue;
     let ll = Math.log(prior);
     const lp = ll;

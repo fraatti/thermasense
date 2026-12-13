@@ -14,6 +14,9 @@ export const SYMPTOMS = [
   { id: "hot", start: "hot1", prior: { undercharge: 1, sensor: 0.8, heat_flow: 0.6, liquid_restriction: 0.3 } },
   // exhaust air units: the evaporator freezes or the exhaust air leaving it gets very cold (lampopumput.info L04, L08,
   // L29, L30; NIBE F750 manual: filter alarm every three months)
+  // hot water stays cool: settings, a leaking diverter valve, or in units with a desuperheater a fouled or blocked
+  // desuperheater (forum C28: top of the tank only follows the bottom; S13: diverter valve)
+  { id: "dhw", start: "dh1", types: ["MLP", "VILP"], prior: { settings: 0.8, diverter_valve: 0.8, desuperheater_fouling: 0.6, condenser_fouling: 0.3 } },
   { id: "ice", start: "pf1", types: ["PILP"], prior: { brine_flow: 1.5, evaporator_fouling: 1, settings: 0.4, sensor: 0.3 } },
 ];
 /** Symptoms offered for this pump type. */
@@ -184,6 +187,30 @@ export const NODES = {
     { w: { evaporator_fouling: 2.5 }, next: "lp3" }, // dust or lint on the fins
     { w: { brine_flow: 1, evaporator_fouling: 1.5 }, next: "lp3" }, // iced over
     { w: { evaporator_fouling: -1.5 }, next: "lp3" }, // clean and clear
+  ] },
+  // hot water: a desuperheater first, as it is the usual cause in superheat pumps (C28)
+  dh1: { a: [
+    { w: { desuperheater_fouling: 1 }, next: "dh2" }, // has a desuperheater
+    { w: { desuperheater_fouling: -5 }, next: "dh4" }, // no desuperheater
+  ] },
+  // a clean desuperheater with its water flowing cools the hot gas by tens of kelvins (cycle.js dsEff)
+  dh2: { how: "tdj", skip: "dh3", a: [
+    { w: { desuperheater_fouling: 3 }, next: "dh3" }, // cools less than 10 K
+    { w: {}, next: "dh3" }, // 10–20 K
+    { w: { desuperheater_fouling: -2 }, next: "dh4" }, // more than 20 K
+  ] },
+  dh3: { a: [
+    { w: { desuperheater_fouling: 1.5, settings: 0.5 }, next: "dh4" }, // water does not circulate or not sure
+    { w: { desuperheater_fouling: 2 }, next: "end" }, // circulates, but the top follows the bottom
+    { w: { desuperheater_fouling: -2 }, next: "dh4" }, // the top warms clearly above the bottom
+  ] },
+  dh4: { a: [
+    { w: { diverter_valve: 3 }, next: "end" }, // the heating supply warms during hot water
+    { w: { diverter_valve: -1 }, next: "dh5" }, // stays cool
+  ] },
+  dh5: { a: [
+    { w: { settings: 3 }, next: "end" },
+    { w: { settings: -1, condenser_fouling: 1 }, next: "end" },
   ] },
   // compressor hot / hot gas alarm (forum S6, A01–A04)
   // a steady reading above 125 °C is a real fault more often than a sensor (forum C10: 132 °C, worn compressor);
