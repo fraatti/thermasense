@@ -9,7 +9,7 @@ import { t, tr, fmt, setLang, getLang, detectLang } from "../i18n/i18n.js";
 import { drawPH } from "./phchart.js";
 import { explain, pointTable } from "./phexplain.js";
 
-export const VERSION = "0.5.3";
+export const VERSION = "0.6.1";
 const KEY = "thermasense.v1";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -397,6 +397,14 @@ function sideEst(side) {
   if (kind === "a" || kind === "g") return Number.isFinite(p) ? fmt(kind === "g" ? p - ATM : p, 1) : "";
   return fmt(T, 1); // the dashed "Arvio" button beside says it is an estimate
 }
+/* Re-rendering the field rows replaces the focused element: keep the focus on the same control (by its place
+ * among the controls), so that Tab from a value goes on to the next control and not back to the top of the page. */
+function keepFocus(fn) {
+  const g = $("fieldGrid"), ctl = () => [...g.querySelectorAll("input,select,button")];
+  const i = ctl().indexOf(document.activeElement);
+  fn();
+  if (i >= 0) ctl()[i]?.focus({ preventScroll: true });
+}
 function renderFields() {
   const fs = shownFields();
   let h = "";
@@ -549,8 +557,8 @@ const parse = (s) => parseFloat(String(s).trim().replace(",", ".").replace("−"
 /* Tooltips like the HA card's: an element with data-tip shows a styled tip above it (below near the top) after a
  * short hover; on a touch screen a tap on the row name shows it for a few seconds. */
 function tips() {
-  let tip = null, cur = null, timer = null, hideT = null;
-  const hide = () => { clearTimeout(timer); clearTimeout(hideT); cur = null; tip?.classList.remove("show"); };
+  let tip = null, cur = null, timer = null, hideT = null, touch = false;
+  const hide = () => { clearTimeout(timer); clearTimeout(hideT); cur = null; touch = false; tip?.classList.remove("show"); };
   const show = (el) => {
     if (!tip) { tip = document.createElement("div"); tip.className = "tstip"; tip.setAttribute("role", "tooltip"); document.body.appendChild(tip); }
     tip.textContent = el.dataset.tip;
@@ -572,13 +580,15 @@ function tips() {
     cur = el;
     timer = setTimeout(() => cur && show(cur), 300);
   });
-  document.addEventListener("pointerout", (e) => { if (cur && !cur.contains(e.relatedTarget)) hide(); });
+  // a touch ends with pointerout too: a tip opened by a tap stays until its timer, another tap or a mouse
+  document.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse" && cur && !cur.contains(e.relatedTarget)) hide(); });
   document.addEventListener("pointerdown", (e) => {
     const el = e.target.closest?.(".tipd[data-tip]");
     hide();
-    if (e.pointerType !== "mouse" && el && el.dataset.tip.trim()) { cur = el; show(el); hideT = setTimeout(hide, 3500); }
+    if (e.pointerType !== "mouse" && el && el.dataset.tip.trim()) { cur = el; touch = true; show(el); hideT = setTimeout(hide, 3500); }
   });
-  addEventListener("scroll", hide, { passive: true });
+  // the tip sits in page coordinates, so a tapped tip may stay while the page scrolls (the keyboard opening scrolls it)
+  addEventListener("scroll", () => { if (!touch) hide(); }, { passive: true });
 }
 
 function bind() {
@@ -623,7 +633,7 @@ function bind() {
     const el = e.target;
     if (el.id === "selRef") { st.ref = el.value; save(); renderFields(); renderAnalysis(); }
     else if (el.id === "selEx") { if (el.value) { loadExample(el.value); save(); route(); } }
-    else if (el.dataset.kind) { st[el.dataset.kind] = el.value; st.ex = ""; save(); renderFields(); renderAnalysis(); }
+    else if (el.dataset.kind) { st[el.dataset.kind] = el.value; st.ex = ""; save(); keepFocus(renderFields); renderAnalysis(); }
     else if (el.dataset.f) {
       const x = parse(el.value), k = el.dataset.f;
       st.m[k] = st.m[k] || { v: NaN, src: "none" };
@@ -634,8 +644,9 @@ function bind() {
       st.ex = ""; save();
       if (el.id === "popIn") { const r = $("in-" + k); if (r) r.value = el.value; }
       renderSetup();
-      if (st.m[k].src !== was || Number.isFinite(old) !== Number.isFinite(x)) renderFields();
-      renderAnalysis();
+      // a change event comes before Tab moves the focus: re-render once the focus has moved, and keep it there
+      if (st.m[k].src !== was || Number.isFinite(old) !== Number.isFinite(x)) setTimeout(() => { keepFocus(renderFields); renderAnalysis(); });
+      else renderAnalysis();
     }
   });
   document.addEventListener("keydown", (e) => {

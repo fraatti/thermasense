@@ -263,3 +263,8 @@ html{overflow-anchor:none}
 }
 .fieldscard .fgrid{grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
 .rescard .figs{margin-top:0}
+/* 0.6.x (selaintestaus): the inputs column scrolls on a wide screen; a shadow at its edge shows that there is more
+ * (macOS and phones hide the scrollbar). The local layers cover the shadow when the column is at that end. */
+@container (min-width:900px){
+ .fieldscard{background:linear-gradient(var(--panel) 30%,transparent) top/100% 40px no-repeat local,linear-gradient(transparent,var(--panel) 70%) bottom/100% 40px no-repeat local,radial-gradient(farthest-side at 50% 0,color-mix(in srgb,var(--ink) 30%,transparent),transparent) top/100% 12px no-repeat scroll,radial-gradient(farthest-side at 50% 100%,color-mix(in srgb,var(--ink) 30%,transparent),transparent) bottom/100% 12px no-repeat scroll,var(--panel)}
+}
