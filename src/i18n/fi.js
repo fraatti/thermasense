@@ -84,7 +84,7 @@ export default {
     dtw_high: "Lämmityspiirin ΔT {x} K (normaali 5–10 K)", dtw_low: "Lämmityspiirin ΔT vain {x} K: teho pieni", dtb_high: "Liuos-ΔT {x} K (normaali 2–5 K)", dtb_low: "Liuos-ΔT vain {x} K: höyrystin ottaa vähän lämpöä",
     dti_high: "Puhallusilma {x} K huoneilmaa lämpimämpää: ilmavirta pieni (puhallin tai suodatin)", dti_low: "Puhallusilma vain {x} K huoneilmaa lämpimämpää (tyypillisesti 15–25 K)", suc_above_brine: "Imukaasu {x} K lämpimämpää kuin tuleva liuos",
     iunb_high: "Vaihevirrat eroavat {x} % keskiarvosta (normaali alle 10 %)", td_residual_high: "Kuumakaasu {x} K ennustetta korkeampi", eta_low: "COP vain {x} odotettuun nähden (normaali 0,4–0,6, 0,5 = odotettu)", appr_cond_high: "Lauhtuminen {x} K menovettä korkeammalla (normaali 2–5 K)",
-    appr_evap_high: "Höyrystyminen (kastepiste) {x} K liuosta kylmempänä (normaali 2–5 K)", appr_air_high: "Höyrystyminen (kastepiste) {x} K ulkoilmaa kylmempänä (invertterikoneella tavallisesti 5–12 K)",
+    appr_evap_high: "Höyrystyminen (kastepiste) {x} K liuosta kylmempänä (normaali 2–5 K)", appr_air_high: "Höyrystyminen (kastepiste) {x} K ulkoilmaa kylmempänä (terveellä koneella noin 5–15 K, kasvaa kompressorin kierrosten ja huurteen mukana)",
     dta_high: "Poistoilma jäähtyy {x} K (tavallisesti noin 15–26 K): ilmavirta pieni (suodatin, puhallin tai ilmamäärän säätö)", dta_low: "Poistoilma jäähtyy vain {x} K: höyrystin ottaa vähän lämpöä",
     appr_exh_high: "Höyrystyminen (kastepiste) {x} K jäteilmaa kylmempänä (tavallisesti 3–9 K)", appr_exhin_high: "Höyrystyminen (kastepiste) {x} K poistoilmaa kylmempänä (tavallisesti 22–32 K)" },
   cause: {
